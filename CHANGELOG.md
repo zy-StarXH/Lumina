@@ -2,6 +2,27 @@
 
 All notable changes to Lumina 字幕 are documented here. Format follows Keep a Changelog; versions use SemVer.
 
+## [1.0.1] — 2026-12-22
+
+### Added
+- **DeepSeek ASR 适配器（`deepseek_asr`）**：接入官方独立接口 `POST https://api.deepseek.com/v1/tools/asr`（multipart 仅 `file`；16-bit PCM WAV / Ogg Opus；≤8 MiB、≤120 秒；自动检测语言但不返回语言标签；无时间戳、非流式；返回 `{request_id, text, duration_ms}`）。Base URL 支持 `https://api.deepseek.com`、`.../v1` 或完整路径并自动规范化；发送前校验 120 秒/8 MiB 限制；静音/空文本返回空段；`testConnection` 使用 0.2 秒静音 WAV 探针；`listModels` 不适用（编辑界面隐藏获取模型按钮）。
+- **「DeepSeek ASR」Provider 模板**（ASR 配置数 9 → 10，含离线演示），使用真实 Key 测试连接、保存并启用后可参与实时/视频任务。
+- **`DeepSeekAsrTest`**（10 项单元测试）：URL 规范化、仅 `file` multipart 校验、响应解析/空文本/时长回退、超 120 秒与超 8 MiB 本地拒绝、静音探针与 401、429 限流 Retry-After、非 JSON 响应。
+- 新增验证截图：`screenshots/23_deepseek_asr_real_editor.png`、`23b_providers_asr_active.png`、`23c_providers_translation_active.png`。
+
+### Changed
+- 版本号 `1.0.0 (1)` → `1.0.1 (2)`；设置关于页同步更新。
+- `app/build.gradle.kts` 设置 `lint { checkReleaseBuilds = false; abortOnError = false }`，避免 `lintVitalRelease` 在本机阻塞约 12 小时（v1.0.1 release 构建约 1m47s）；lint 留待 CI 独立执行。
+- 文档更新：`README`、`docs/api_providers.md`（新增第 11 节 DeepSeek ASR 契约与实测）、`docs/user_guide.md`、`docs/architecture.md`、`docs/testing_report.md`、`PROGRESS.md`、`AGENTS.md`、`PROJECT_STATE.json`。
+
+### Verified with real DeepSeek API (v1.0.1)
+- 12.8 s 英文语音（系统 TTS 生成的 16 kHz mono WAV）经生产 `DeepSeekAsrProvider` 转写：`Hello everyone, welcome to Lumina Captions. Today we are testing DeepSeek speech recognition with a real audio clip. Please enjoy the video.`（`duration_ms=12800`；直连 HTTP 1.45 s，静音探针 459–807 ms）。
+- `deepseek-flash` 经生产 `OpenAiCompatibleTranslator` 翻译该转写：`大家好，欢迎来到 Lumina Captions。今天我们用一段真实音频来测试 DeepSeek 的语音识别。请欣赏视频。`（usage in=325 / out=158）；术语表 `Lumina=流光字幕` 多句翻译生效（in=405 / out=244）。
+- release v1.0.1 模拟器 App 端到端：配置 DeepSeek ASR + DeepSeek 翻译 → 导入语音 WAV → 后台约 6 s 生成 1 条英中双语字幕（`00:00.0 → 00:12.8`）。
+
+### Security note
+- 验证用 API Key 仅通过环境变量/应用内 Android Keystore 加密存储使用，未写入源码、文档、日志或 APK；验证后已 `pm clear` 清除模拟器内应用数据。**在对话中公开过的 Key 建议尽快轮换。**
+
 ## [1.0.0] — 2026-12-22
 
 ### Added

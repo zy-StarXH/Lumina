@@ -1,6 +1,6 @@
 # AGENTS.md — Lumina 字幕项目上下文记忆
 
-> 最后更新：2026-12-22 · 版本：v1.0.0 · 维护者：总指挥 Agent（跨会话复用）
+> 最后更新：2026-12-22 · 版本：v1.0.1 · 维护者：总指挥 Agent（跨会话复用）
 
 ## 1. 项目概览
 
@@ -16,7 +16,7 @@
   - JDK 21：`D:\andriod_studio\jbr`
   - Android SDK：`D:\andriod_sdk`（Platform `android-36.1`，Build-Tools 36.1.0/37.0.0，Platform-Tools 37.0.0）
   - 模拟器 AVD：`oppo_find_x8_ultra`（`emulator-5554`，image `android-37.2/google_apis_ps16k/x86_64`，需 `-no-window -gpu swiftshader_indirect -no-audio`；竖屏 `settings put system user_rotation 1` + `accelerometer_rotation 0`）
-- **交付物**：`dist/lumina-captions-v1.0.0.apk`（release，15.98 MB，debug keystore 签名，v2 签名验证通过）。
+- **交付物**：`dist/lumina-captions-v1.0.1.apk`（release，15.98 MB，versionCode 2，debug keystore 签名，v2 签名验证通过，SHA-256 `d9187f4ef8efbf81ab846198fe772aecdf8aa93e2147c8101c3e229a69a26bbe`）。
 
 ## 2. 需求清单（已实现）
 
@@ -39,7 +39,7 @@
 - [x] 导出 SRT/ASS/VTT/TXT/JSON × 原文/译文/双语
 
 ### 多 Provider
-- [x] ASR：`openai_asr`（OpenAI/Groq/硅基流动/自定义）、`deepgram_asr`、`azure_fast_asr`、`google_v1_asr`、`aliyun_qwen_asr`、`mock_asr`
+- [x] ASR：`openai_asr`（OpenAI/Groq/硅基流动/自定义）、`deepseek_asr`（v1.0.1，`POST /v1/tools/asr`）、`deepgram_asr`、`azure_fast_asr`、`google_v1_asr`、`aliyun_qwen_asr`、`mock_asr`
 - [x] 翻译：`openai_chat`（DeepSeek/OpenAI/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow/自定义）、`gemini_chat`、`anthropic_chat`、`mock_translation`
 - [x] 独立配置/激活/备用切换/模型列表/连接测试/自定义请求头/提示词/超时/并发/分段/重试/单价
 - [x] 错误分类（401/402/403/429 限流 vs 配额/5xx/超时/网络/200 内嵌错误）、退避重试、Retry-After
@@ -53,7 +53,9 @@
 - [x] 默认中文 + `values-en` 基础资源（主要 UI 文案仍以中文硬编码于 Compose，完整国际化列为后续项）
 
 ### 未完成/未验证（诚实记录）
-- [ ] 有效真实 API Key 下的真实 ASR/翻译端到端验证（无 Key；仅完成真实 Groq 401 网络测试）
+- [x] DeepSeek ASR + DeepSeek 翻译真实 API 验证（v1.0.1）：英文 12.8 s 语音 → 准确英文转写 → 自然中文译文；App 内后台任务端到端通过（详见 testing_report）
+- [ ] 其他服务商（Groq/OpenAI/Deepgram/Azure/Google/阿里云/Gemini/Claude/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow）有效 Key 的真实识别/翻译验证；实时字幕直播音频 + 真实 API 延迟未测
+- [ ] 日语/中文真实语音识别质量验证（当前 live 样本为英文 TTS WAV）
 - [ ] ColorOS 16 / OPPO Find X8 Ultra 真机权限路径、后台保活、真实内部音频捕获与延迟测试
 - [ ] 真实 30 分钟以上长视频、断网恢复、真实暂停/继续时间窗测试
 - [ ] 阿里云/Google/Azure/Deepgram/Anthropic/Gemini 等真实服务实测（合约与解析由单测/MockWebServer 覆盖）
@@ -68,11 +70,11 @@
 | Phase 1 基础工程与 UI | ✅ 完成 | 主题/组件/导航/所有页面/API 配置管理/权限引导 |
 | Phase 2 实时字幕 | ✅ 实现 + 模拟器部分验证 | 内部音频采集启动、MediaProjection 授权、悬浮窗拖拽/暂停/悬浮球/跨 App；字幕文本链路用 debug 注入验证；真实音频/真机待测 |
 | Phase 3 视频字幕 | ✅ 实现 + 模拟器验证 | 30 s MP4 导入→处理→重启恢复→编辑→单句重识别/重译→导出 SRT 全通过 |
-| Phase 4 完善优化 | ✅ 完成 | 多 Provider、测试连接/模型列表、备用/限额/用量、视觉细节与异常处理 |
-| Phase 5 测试交付 | 🟡 部分完成 | 63 单测通过、release APK 构建/安装/验证通过、截图 24 张；真机与真实 API 测试待用户提供条件 |
+| Phase 4 完善优化 | ✅ 完成 | 多 Provider、测试连接/模型列表、备用/限额/用量、视觉细节与异常处理；v1.0.1 补入 DeepSeek ASR 并真实 API 验证 |
+| Phase 5 测试交付 | 🟡 部分完成 | 73 项离线单测 + 4 项 DeepSeek live 测试通过、release v1.0.1 APK、27 张截图、模拟器真实 DeepSeek ASR+翻译端到端；真机与其他服务商待条件 |
 
 待办优先级：
-1. 用户提供有效 API Key 后在真机/模拟器跑真实 ASR+翻译（至少 Groq Whisper + DeepSeek，日语/英语）。
+1. 已用 DeepSeek Key 在模拟器完成真实英文 WAV → DeepSeek ASR → DeepSeek 翻译端到端；下一步用其他服务商 Key（Groq/OpenAI 等）和真实日语/中文视频验证，并在真机测试实时直播链路。
 2. ColorOS 16 真机验证权限路径、后台/锁屏保活、AudioPlaybackCapture 实际捕获（含禁止捕获 App 静音提示）。
 3. 30 分钟以上视频与网络中断/恢复测试；按下暂停/继续的竞态验证；修正实际暴露的问题。
 4. 打磨：完整英文资源、把中文硬编码迁移至 strings.xml；可选 Haze/背景模糊；实时 WebSocket 流式 ASR；字幕嵌入视频。
@@ -87,9 +89,10 @@
 5. **演示模式内置并默认激活**：无 Key 可完整体验与自动化验证；界面/首页/提示条/Provider 卡片均显著标注“离线演示”，真实模板默认不激活。
 6. **悬浮窗用原生 Canvas View 而非 ComposeView**：避免 Compose 生命周期宿主与持续重组开销；不强行做实时背景模糊，采用半透明渐变 + 高光 + 折射光带降级方案；点击穿透时限制不透明度至 0.8 以符合 Android 12+ 不可信触摸规则。
 7. **WorkManager `dataSync` 前台服务**：必须在 manifest 显式合并 `androidx.work.impl.foreground.SystemForegroundService` 并声明 `foregroundServiceType="dataSync"`，否则 Android 14+ `setForeground` 抛 `IllegalArgumentException`（模拟器实测发现并已修复）。
-8. **外部 API 版本按 2026-12 官方文档更新**（见 `docs/api_providers.md` 与 `ProviderTemplates.kt`）：Gemini `systemInstruction`/`responseJsonSchema`、Anthropic `anthropic-version: 2026-10-21` + `output_config`（400 回退，401 回退 Bearer）、Azure Fast Transcription `2025-10-15` 与 `cognitiveservices.azure.com`、Google `x-goog-api-key` 头、SiliconFlow 仅 `file+model` 模式、MiniMax `api.minimax.cn/v1` + `max_completion_tokens`、DeepSeek `https://api.deepseek.com` + `deepseek-flash` 等。
+8. **DeepSeek ASR 为独立接口**（v1.0.1 修正）：`POST https://api.deepseek.com/v1/tools/asr`，multipart 仅 `file`，无 model/language 参数，自动语言检测但不返回语言标签，无时间戳（按分片对齐），≤8 MiB / ≤120 s，非流式；不要套用 OpenAI `/audio/transcriptions`（会 404）。最初仅查 `/models` 与 OpenAI 路径而遗漏，后经官方 sitemap 发现 `/api/asr/` 与 `/guides/asr/` 并由真实 API 验证。
+9. **外部 API 版本按 2026-12 官方文档更新**（见 `docs/api_providers.md` 与 `ProviderTemplates.kt`）：Gemini `systemInstruction`/`responseJsonSchema`、Anthropic `anthropic-version: 2026-10-21` + `output_config`（400 回退，401 回退 Bearer）、Azure Fast Transcription `2025-10-15` 与 `cognitiveservices.azure.com`、Google `x-goog-api-key` 头、SiliconFlow 仅 `file+model` 模式、MiniMax `api.minimax.cn/v1` + `max_completion_tokens`、DeepSeek `https://api.deepseek.com` + `deepseek-flash` 等。
 9. **Keystore 直连 AES-GCM**（不使用已废弃的 `EncryptedSharedPreferences`）：`v1:iv:ciphertext` 存私有 SharedPreferences；备份规则排除全部应用数据。
-10. **明文路径问题处理**：工程目录 `AI字幕` 含非 ASCII；`android.overridePathCheck=true` 保证构建，单元测试在 ASCII 路径副本运行。`testDebugUnitTest` 直接在原路径会因 test worker classpath 编码报 `ClassNotFoundException`（非代码缺陷）。
+11. **明文路径问题处理**：工程目录 `AI字幕` 含非 ASCII；`android.overridePathCheck=true` 保证构建，单元测试在 ASCII 路径副本运行。`testDebugUnitTest` 直接在原路径会因 test worker classpath 编码报 `ClassNotFoundException`（非代码缺陷）。
 
 ## 5. 问题记录
 
@@ -105,17 +108,22 @@
 | 禁用状态文本框变实心灰（编辑器忙碌时） | ✅ | GlassTextField 增加 `readOnly`，忙碌时保持正常玻璃样式 |
 | 模拟器无音频（`-no-audio`）下实时字幕无真实语音 | 环境限制 | 静音诊断按预期提示；用 debug-only 广播注入合成 chunk 验证 pipeline→悬浮窗文本 |
 | 模拟器冷启动约 8–15 s（软件 GPU） | 环境限制 | 真机预期显著更快；未在本会话中 profiling 启动 |
-| release `assembleRelease` 因 `lintVitalRelease` 耗时极长（本机约 12 h） | 待优化 | 已产出 APK；建议后续在 `app/build.gradle.kts` 增加 `lint { checkReleaseBuilds = false }` 或仅本地增量调试时跳过 lint，并在 CI 单独跑 lint |
+| release `assembleRelease` 因 `lintVitalRelease` 耗时极长（本机约 12 h） | ✅ v1.0.1 已修复构建耗时 | `app/build.gradle.kts` 设置 `lint { checkReleaseBuilds = false; abortOnError = false }`，release 构建约 1m47s；lint 留待 CI 单独执行 |
+| 首轮遗漏 DeepSeek ASR（误以为仅翻译） | ✅ v1.0.1 修复 | 官方文档确认 `/v1/tools/asr` 后新增 `DeepSeekAsrProvider` + 模板 + 10 项单测，并用真实 Key 完成 live 与 App 端到端验证 |
+| 模拟器 `adb input text` 快速输入长 API Key 出现字符错乱/重复 | 测试注意 | 分 4 字符一组、每组间隔 ~0.9 s 输入，并用 uiautomator 校验长度与首尾字符（勿输出 Key）；或在真机粘贴 |
 | 提示词/翻译模板模型名可能随服务商演进 | 持续 | 全部字段可编辑；设置页可获取模型列表；见 api_providers.md“未验证/易变清单” |
 
-## 6. 会话快照（2026-12-21 → 2026-12-22）
+## 6. 会话快照（2026-12-22，v1.0.1）
 
-- **完成**：从空目录交付可安装 release APK；全部核心页面、Provider 层、实时服务/悬浮窗、视频后台流水线、编辑导出、权限引导、文档与截图落地。
-- **验证**：63 项 JVM 单测通过；release APK v2 签名有效、`DebugInjectReceiver` 未泄漏；模拟器上 release 完整跑通视频导入→后台处理→重启恢复→编辑→单句重识别/重译→导出 SRT（`testdata/exported-sample-30s.zh.srt`）；debug 验证实时授权、前台服务、悬浮窗（拖动/暂停/悬浮球/跨应用）、demo pipeline 注入出字幕；Keystore 密文与 Room 无明文 Key 校验；设置清除全部 Key 后回到演示模式；真实 Groq 401 错误路径验证。
-- **未完成**：有效真实 API Key 的端到端真实识别/翻译；ColorOS 16 真机验证；30 分钟长视频与断网/暂停竞态实测。
+- **v1.0.0**：从空目录交付完整应用、63 项离线单测、release APK、24 张截图、全部文档；模拟器验证实时授权/悬浮窗、视频 30 s 全流程、Keystore/DB 校验、Groq 401。
+- **v1.0.1（本轮增量）**：
+  - 新增 DeepSeek ASR：`DeepSeekAsrProvider`（`POST /v1/tools/asr`，multipart 仅 `file`，URL 规范化，8 MiB/120 s 校验，静音探针测试连接，无时间戳分片对齐），注册到 `AsrRegistry`，加入 ASR 模板（共 10 个 ASR 配置/含演示），编辑页隐藏模型列表并加说明，`versionCode=2 / versionName=1.0.1`，About 版本更新；关闭 release `lintVitalRelease` 检查使构建恢复正常。
+  - 新增 `DeepSeekAsrTest` 10 项离线测试；离线测试总数 **73/73** 通过；临时 live 测试 **4/4** 通过（不提交代码、Key 走环境变量）。
+  - 真实 DeepSeek 验证：ASR 12.8 s 英文 TTS WAV → 准确转写（duration 12800 ms，直连 1.45 s，静音探针 459–807 ms）；`deepseek-flash` 翻译识别结果 → 自然中文；术语表多句翻译 `Lumina→流光字幕` 生效；usage 正常返回；App v1.0.1 模拟器内配置 DeepSeek ASR + DeepSeek 翻译并导入 WAV，后台约 6 s 生成 1 条英中双语字幕（`23_deepseek_asr_real_editor.png`、`23b/23c`）。
+  - 清理：验证后执行 `pm clear com.lumina.captions` 清除模拟器内加密 Key；Key 未写入仓库/文档/日志/APK；删除 `/d/lumina_test_copy`、`/d/lumina_ui.py` 等临时目录/脚本；关闭模拟器。
+- **未完成**：其他服务商真实 Key 验证；日语/中文真实语音；实时字幕直播音频 + 真实 API 延迟；ColorOS 16 真机验收；30 min 长视频、断网恢复、真实暂停/继续竞态。
 - **下次启动入口**：
-  1. 查看 `PROGRESS.md`、`docs/testing_report.md`“未验证项”。
-  2. 在 OPPO Find X8 Ultra 安装 `dist/lumina-captions-v1.0.0.apk`，按 `docs/user_guide.md` 配置权限与真实 API Key，跑真实测试并回填报告。
-  3. 若需改代码后重建：修改 `app/` 后在 ASCII 副本同步并跑单测；若 `lintVitalRelease` 仍过慢，为 release 关闭 `checkReleaseBuilds` 再构建并重新复制 APK 到 `dist/`。
-  4. 真机验证前建议先清理模拟器/测试数据：Settings → 清除全部 API Key（本机 release APK 数据为独立安装，未含测试假 Key；debug 包中保留了测试假 Key 仅用于验证，不随 release 分发）。
-- **截图**：`screenshots/01…22`（见 README）；临时文件已清理；测试视频 `testdata/sample-30s.mp4` 与 DB 校验副本已在 `.gitignore` 排除。
+  1. 先读 `PROGRESS.md` 与 `docs/testing_report.md` 的未验证清单；注意**用户对话中出现的 DeepSeek Key 已公开，建议轮换**（应用不保存任何 Key，仓库不含 Key）。
+  2. 在 OPPO Find X8 Ultra 安装 `dist/lumina-captions-v1.0.1.apk`，用用户自己的新 Key 配置 DeepSeek ASR + DeepSeek 翻译（或 Groq + DeepSeek）做真机/实时/日语测试并回填报告。
+  3. 如需改代码：同步到 ASCII 路径副本跑单测（`app/src/test` 现为 73 项离线测试）；release 构建已关闭 lintVital，可 1–2 分钟出包；APK 输出后复制到 `dist/lumina-captions-v<version>.apk` 并更新 README/PROJECT_STATE 中 SHA-256。
+- **截图**：`screenshots/` 共 27 张（01…22 + 23_deepseek_asr_real_editor.png、23b_providers_asr_active.png、23c_providers_translation_active.png）。测试音频 `testdata/deepseek_speech_en.wav` 与 `testdata/sample-30s.mp4` 均不入库（`.gitignore`），`testdata/exported-sample-30s.zh.srt` 入库作格式样本。

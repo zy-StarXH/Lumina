@@ -11,13 +11,14 @@
 |---|---|---|---|---|
 | OpenAI Audio Transcriptions | `openai_asr`（OpenAI multipart） | 完整实现 | `whisper-1`（需要时间戳）；`gpt-transcribe`（仅文本） | 25 MB/文件；`verbose_json` + `timestamp_granularities` 仅 `whisper-1`；legacy 模型 2027-02-26 停用 |
 | Groq Whisper | `openai_asr` | 完整实现 | `whisper-large-v3-turbo` / `whisper-large-v3` | 免费 25 MB、Dev 100 MB；最短计费 10 s；支持 `verbose_json` 与词/段级时间戳 |
+| DeepSeek Speech to Text | `deepseek_asr`（`POST /v1/tools/asr`） | 完整实现（v1.0.1，已实测） | 无模型字段 | 单文件 ≤8 MiB、≤120 秒；16-bit PCM WAV / Ogg Opus；自动检测语言但不返回语言标签；无时间戳、非流式；仅 multipart `file` 字段 |
 | SiliconFlow ASR | `openai_asr` | 完整实现（仅文本） | `FunAudioLLM/SenseVoiceSmall` | 官方仅文档化 `file` + `model`，响应只有 `text`；无时间戳/语言字段；大小与格式限制未文档化 ⚠️ |
 | Deepgram Pre-recorded | `deepgram_asr` | 完整实现 | `nova-3` | 2 GB/文件；Nova 处理超时 10 min；支持 utterances、词级时间戳、diarization；时间戳为秒（float） |
 | Azure Speech Fast Transcription | `azure_fast_asr` | 完整实现（推荐 Azure 方案） | 无模型字段，用 `locales` | `<5 h`、`<500 MB`；phrase/word 偏移单位为 **毫秒**；`api-version=2025-10-15` 才支持 `phraseList` |
 | Azure Speech short audio REST | 不单独实现 | 不支持（备用） | — | 仅 ≤60 s；输入仅 16 kHz mono PCM WAV 或 OGG Opus；`Offset`/`Duration` 为 100 ns ticks；只有整段文本，无词级时间戳 |
 | Google Cloud STT v1 `speech:recognize` | `google_v1_asr` | 完整实现 | `latest_long` | 同步接口约 60 s、本地请求 10 MB；响应时间戳为 `"1.250s"` 字符串；自动语言检测不支持 |
 | OpenAI Realtime transcription | `openai_realtime`（模板） | 仅模板/后续 | `gpt-live-transcribe` | WebSocket，24 kHz PCM16；无词级时间戳；MVP 用分片 HTTP 即可 |
-| Aliyun DashScope Qwen-ASR | `aliyun_qwen_asr`（模板） | 仅模板（可选） | `qwen-audio-3.1-asr-flash` 或 `qwen3-asr-flash` | 有可用 API Key 的同步 HTTP API，但不是 OpenAI multipart 形状；`qwen3-asr-flash` 走 chat/completions 且无时间戳 |
+| Aliyun DashScope Qwen-ASR | `aliyun_qwen_asr` | 完整实现（`qwen3-asr-flash`，无时间戳；真实调用未测） | `qwen3-asr-flash` | 走 OpenAI 兼容 chat/completions + `input_audio` data URI，无时间戳；≤10 MB / ≤5 min；`qwen-audio-3.1-asr-flash` 原生接口未实现 |
 
 ### 1.2 Translation / Chat
 
@@ -301,13 +302,53 @@
 > 第 1–9 节为 Phase 0 调研原文（其中“现有适配器”指调研时的中间代码）。最终交付代码已按该调研完成以下落地，若与上文不一致，以本节与源码为准。
 
 ### 10.1 已实现适配器与模板
-- **ASR**：`openai_asr`（Groq `whisper-large-v3-turbo`、OpenAI `whisper-1`、OpenAI `gpt-transcribe`（json 模板）、硅基流动 `FunAudioLLM/SenseVoiceSmall`（`minimalFields=true`，仅 file+model）、自定义）、`deepgram_asr`（`nova-3`，`language=multi` 自动）、`azure_fast_asr`（`api-version=2025-10-15`，`locales:[]` 自动，模板 Base URL 占位 `https://YOUR-RESOURCE.cognitiveservices.azure.com`）、`google_v1_asr`（`x-goog-api-key` 请求头、`enableWordTimeOffsets`、`latest_long`）、`aliyun_qwen_asr`（`qwen3-asr-flash`，OpenAI 兼容 chat + `input_audio` data URI）、`mock_asr`。
+- **ASR**：`openai_asr`（Groq `whisper-large-v3-turbo`、OpenAI `whisper-1`、OpenAI `gpt-transcribe`（json 模板）、硅基流动 `FunAudioLLM/SenseVoiceSmall`（`minimalFields=true`，仅 file+model）、自定义）、`deepseek_asr`（v1.0.1 新增，`POST /v1/tools/asr`，multipart 仅 `file`；详见第 11 节）、`deepgram_asr`（`nova-3`，`language=multi` 自动）、`azure_fast_asr`（`api-version=2025-10-15`，`locales:[]` 自动，模板 Base URL 占位 `https://YOUR-RESOURCE.cognitiveservices.azure.com`）、`google_v1_asr`（`x-goog-api-key` 请求头、`enableWordTimeOffsets`、`latest_long`）、`aliyun_qwen_asr`（`qwen3-asr-flash`，OpenAI 兼容 chat + `input_audio` data URI）、`mock_asr`。
 - **翻译**：`openai_chat`（DeepSeek `deepseek-flash` + `https://api.deepseek.com`；OpenAI `gpt-6-luna` + `max_completion_tokens`；Qwen `qwen-plus`；智谱 `glm-5.3-flash` + json；MiniMax `https://api.minimax.cn/v1` + `MiniMax-M4-Highspeed` + 非 JSON + `max_completion_tokens`；OpenRouter `google/gemini-3.5-flash-lite`；硅基流动 `deepseek-ai/DeepSeek-V4-Flash`；自定义）、`gemini_chat`（`gemini-3.5-flash-lite`，`systemInstruction` + `responseJsonSchema`）、`anthropic_chat`（`claude-haiku-5-5`，`anthropic-version: 2026-10-21` 可配，`output_config.format` 结构化输出，400 回退无结构化、401 回退 Bearer）、`mock_translation`。
 - **检索/解析细节**：`ProviderErrors.kt` 实现 401/402/403/404/408/413/429/5xx 分类、429 限流与配额区分（含中文“余额/额度”与数值码 1113）、Retry-After 秒数与 HTTP-date、MiniMax `base_resp` 与 OpenRouter 200 内嵌错误、数值码 5xx 归类、密钥脱敏。
 - **高兼容性回退**：OpenAI 兼容 ASR 对 400 自动降级到 `response_format=json`→仅 `file+model(+language)`；OpenAI 兼容翻译对 400 依次降级 `jsonMode=false`→`max_tokens`→去 temperature→去 max tokens；Gemini 对 400 去 schema；Anthropic 如 10.2 所述。
 
-### 10.2 需真实 Key 复核的易变项（未实测）
+### 10.2 需真实 Key 复核的易变项（v1.0.0 时点；v1.0.1 已补测 DeepSeek ASR 与翻译，见第 11 节）
 - 所有云服务的真实识别/翻译质量、计费与速率、字段细微差异（例如 Gemini `systemInstruction`/`responseJsonSchema` 字段名、Anthropic `output_config` 与版本头兼容性、阿里 `qwen3-asr-flash` 的 `asr_options` 与域名区域、MiniMax 错误码 HTTP 映射、SiliconFlow `.com` 国际站）。
 - 未实现：OpenAI Realtime WebSocket 流式 ASR、阿里云旧版 NLS、Google/Azure 的 OAuth/Entra 令牌流（当前仅 API Key/订阅 Key 方式）。实时字幕当前统一采用 VAD 分片的近实时 HTTP 方案。
 - 定价：模板不预置单价（默认 0，不计价），用户按需在编辑对话框高级设置中填写，费用仅为本地估算。
 - 验证证据与未验证清单见 `docs/testing_report.md`。
+
+
+---
+
+## 11. DeepSeek Speech to Text（v1.0.1 新增；官方文档 + 真实 API 实测）
+
+> 来源（2026-12-22 访问）：官方 API Reference <https://api-docs.deepseek.com/api/asr/>、官方指南 <https://api-docs.deepseek.com/guides/asr/>（由 <https://api-docs.deepseek.com/sitemap.xml> 发现）。此前仅检查 `/models` 与 OpenAI 风格 `/audio/transcriptions` 而遗漏该独立接口；`/models` 只列出对话模型（`deepseek-flash`、`deepseek-v4-pro`），不包含 ASR 路由。
+
+### 11.1 接口契约
+- **Endpoint**：`POST https://api.deepseek.com/v1/tools/asr`
+- **认证**：`Authorization: Bearer <DEEPSEEK_API_KEY>`
+- **请求**：`multipart/form-data`，**仅一个 `file` 字段**（音频二进制）。无 `model`、`language`、`response_format`、`prompt` 等字段。
+- **音频格式**：16-bit PCM WAV（8000 / 16000 / 22050 / 24000 / 32000 / 44100 / 48000 Hz；mono 或 stereo，stereo 仅识别左声道）或 Ogg Opus（按文件内容检测）。
+- **限制**：≤ 8 MiB；≤ 120 秒；上传需在 10 分钟内完成；**非流式**（整文件一次请求返回完整文本）；支持语言：zh、yue、en、ja、ko、de、fr、es、pt、it、ru、ar、hi、id、vi、th、tr、ms、fil、pl、hu（自动检测，无语言参数，响应不返回语言标签）。
+- **响应 200**：`{"request_id":"...","text":"...","duration_ms":3200}`；空/静音音频返回 200、`text=""`、`duration_ms` 为实际时长。
+- **无时间戳**：接口不返回段/词级时间轴。Lumina 对每个音频分片生成一条从 `0` 到 `duration_ms` 的字幕段，合并时加上分片起点偏移；时间轴精度等于分片长度（默认 25 s）。
+- **错误**：400 音频格式非 16-bit PCM WAV/Ogg Opus 或缺少 file；408 上传 10 分钟超时；413 文件 >8 MiB；429 账号并发请求过多（上限 50 个 in-progress）；503 服务繁忙（可重试）；504 识别超时（可重试）。现有 `classifyHttpError` 将 408/429/503/504 视作可重试，400/413 不重试；429 无配额关键字时归为 `RATE_LIMIT`。
+- **计费**：按音频小时计价，列表价 `$0.116/小时`、限时五折 `$0.058/小时`（2026-12-22 文档）；按秒计费，不足 1 秒按 1 秒。模板默认单价 0，用户可在高级设置填写 `音频单价（美元/分钟）`（如 0.116/60 ≈ 0.001933）以启用本地费用估算与上限。
+- **无 ASR 模型列表接口**：`/models` 仅列出对话模型；Lumina 的「获取模型列表」对 DeepSeek ASR 隐藏，模型 ID 字段保留占位值 `deepseek-asr`（不会发送）。
+
+### 11.2 Lumina 适配器 `DeepSeekAsrProvider`（`deepseek_asr`）
+- Base URL 可填 `https://api.deepseek.com`、`https://api.deepseek.com/v1` 或完整 `/v1/tools/asr`，适配器自动规范化，避免 `/v1/v1` 重复。
+- 请求 multipart 仅包含 `file`；不做多余字段发送。
+- **测试连接**：发送 0.2 秒 16 kHz 静音 WAV（官方接口对静音返回 200 + 空 text），验证 Key 与 ASR 路由；实测 459–807 ms。
+- 分片与限制：视频默认 25 s（全局可配 15–40 s）、实时 ≤9.5 s，均满足 ≤120 秒 / ≤8 MiB；适配器在发请求前显式校验时长与文件大小并给出中文错误。
+- 响应解析：空文本视为静音/无语音返回空段；非空生成单段 `[0, duration_ms]`；`detectedLanguage` 仅在用户明确指定源语言时回填（响应无语言字段）。
+- `listModels` 返回空列表；Provider 编辑界面隐藏模型列表按钮并显示说明。
+- 模板：`title="DeepSeek ASR"`，Base URL `https://api.deepseek.com`，`timeoutSeconds=120`，`maxConcurrency=3`，`audioSegmentSeconds=25`。
+
+### 11.3 真实 API 验证结果（2026-12-22，使用用户提供的 DeepSeek Key；Key 未写入任何文件/日志/APK）
+| 测试 | 方式 | 结果 |
+|---|---|---|
+| `/v1/tools/asr` 真实语音（12.8 s 英文 TTS WAV，16 kHz mono PCM16） | 直接 HTTP | HTTP 200，1.45 s；text=`Hello everyone, welcome to Lumina Captions. Today we are testing DeepSeek speech recognition with a real audio clip. Please enjoy the video.`；`duration_ms=12800` |
+| 静音 0.2 s 探针 | 直接 HTTP / 生产适配器 | HTTP 200，`text=""`，`duration_ms=200` |
+| 生产 `DeepSeekAsrProvider.transcribe`（JVM live test） | 真实 API | 返回同一准确转写，1 段 0→12800 ms，`detectedLanguage=null`（auto） |
+| 生产 `DeepSeekAsrProvider.testConnection` | 真实 API | 成功（静音样本探针，约 459 ms） |
+| 生产 `OpenAiCompatibleTranslator` + `deepseek-flash` 翻译识别结果 | 真实 API | `大家好，欢迎来到 Lumina Captions。今天我们用一段真实音频来测试 DeepSeek 的语音识别。请欣赏视频。`；usage in=325 / out=158 |
+| 术语表多句翻译（ja→zh，`Lumina=流光字幕`） | 真实 API | 3 条均正确返回；第 3 条 `流光字幕的字幕正在实时翻译。`；usage in=405 / out=244 |
+| App 内端到端（release v1.0.1，模拟器） | 真实 API | 编辑页显示 1 条字幕：英文原文（同上）+ 中文译文（`大家好，欢迎来到 Lumina Captions。今天我们正在用一段真实音频测试 DeepSeek 的语音识别功能。请欣赏视频。`），`00:00.0 → 00:12.8`；后台任务约 6 s 完成 |
+| 未验证 | — | 日语/中文真实音频、嘈杂/长音频、>25 s 分片、直播实时链路、错误 413/503/504 真实触发、真实计费单核对 |

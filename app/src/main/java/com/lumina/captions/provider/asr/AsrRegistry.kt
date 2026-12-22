@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 class AsrRegistry(client: OkHttpClient) {
     private val adapters: Map<String, AsrProvider> = listOf(
         OpenAiCompatibleAsrProvider(client),
+        DeepSeekAsrProvider(client),
         DeepgramAsrProvider(client),
         AzureFastAsrProvider(client),
         GoogleV1AsrProvider(client),

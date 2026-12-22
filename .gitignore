@@ -24,4 +24,8 @@ local.properties
 /dist/*.idsig
 /testdata/db_check/
 /testdata/*.mp4
+/testdata/*.wav
 /screenshots/tmp_*
+
+__pycache__/
+*.pyc

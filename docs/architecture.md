@@ -1,4 +1,4 @@
-# 架构设计 — Lumina 字幕 v1.0.0
+# 架构设计 — Lumina 字幕 v1.0.1
 
 ## 1. 总览
 
@@ -25,7 +25,7 @@ Lumina 采用**单 Gradle 模块（`:app`）+ Clean Architecture 分包 + MVVM**
 ┌───────────────▼────────────────────────────────▼───────────────────────────────────────────┐
 │ AI Provider 层（provider/）                                                                 │
 │ AiGateway：解析激活服务 → 预算守卫 → 重试/退避 → 备用切换 → 用量计费                          │
-│ AsrRegistry: OpenAICompatibleAsr | Deepgram | AzureFast | GoogleV1 | AliyunQwen | Mock      │
+│ AsrRegistry: OpenAICompatible | DeepSeek | Deepgram | AzureFast | GoogleV1 | Aliyun | Mock│
 │ TranslationRegistry: OpenAiCompatible | Gemini | Anthropic | Mock                           │
 │ HttpSupport / ProviderErrors：OkHttp 取消感知 await、错误分类、脱敏、内嵌错误识别             │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -172,6 +172,7 @@ interface TranslationProvider {
 | 适配器 | 覆盖 | 关键行为 |
 |---|---|---|
 | `openai_asr` | OpenAI（Whisper / gpt-transcribe）、Groq、SiliconFlow、自定义 | multipart；`extra[responseFormat/timestampGranularities/minimalFields]`；400 自动降级：去掉可选字段→json→仅 file+model（+language） |
+| `deepseek_asr` | DeepSeek `/v1/tools/asr` | multipart 仅 `file`（16-bit PCM WAV / Ogg Opus，≤8 MiB、≤120 s）；自动语言检测但不返回语言标签；无时间戳，单分片一条字幕（`0..duration_ms`）；Base URL 支持 `https://api.deepseek.com`、`.../v1`、完整路径规范化；测试连接发送 0.2 s 静音 WAV |
 | `deepgram_asr` | Deepgram | 原始 WAV body + `Authorization: Token`；`utterances=true`，自动语言 `language=multi`；utterances→words→transcript 三级解析 |
 | `azure_fast_asr` | Azure AI Speech | `transcriptions:transcribe?api-version=2025-10-15`，`definition.locales`（auto 为空=多语言模型），解析毫秒 offset/duration；测试用 0.2 s 静音样本鉴权 |
 | `google_v1_asr` | Google Cloud Speech v1 | `x-goog-api-key` 头，LINEAR16/16 kHz，`enableWordTimeOffsets`，`resultEndTime` 顺序切片；不支持自动检测（明确报错） |

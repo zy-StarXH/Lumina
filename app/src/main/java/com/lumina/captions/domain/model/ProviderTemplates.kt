@@ -61,6 +61,17 @@ object ProviderTemplates {
             maxConcurrency = 2,
         ),
         ProviderTemplate(
+            title = "DeepSeek ASR",
+            subtitle = "POST /v1/tools/asr · 自动语言检测，≤120 秒 / 8 MiB，无时间戳（按分片对齐）",
+            kind = AiKind.ASR,
+            adapter = Adapters.DEEPSEEK_ASR,
+            baseUrl = "https://api.deepseek.com",
+            model = "deepseek-asr",
+            timeoutSeconds = 120,
+            maxConcurrency = 3,
+            audioSegmentSeconds = 25,
+        ),
+        ProviderTemplate(
             title = "硅基流动 SiliconFlow",
             subtitle = "FunAudioLLM/SenseVoiceSmall · 仅返回整段文本，按分片对齐",
             kind = AiKind.ASR,

@@ -1,4 +1,4 @@
-# Lumina 字幕（Lumina Captions）v1.0.0
+# Lumina 字幕（Lumina Captions）v1.0.1
 
 一款本地优先的 Android AI 视频字幕与翻译应用：在不下载视频、不上传完整视频的前提下，通过 **系统内部音频采集 + 实时字幕悬浮窗** 或 **视频文件后台流水线**，完成语音识别、上下文翻译、字幕编辑与多格式导出。
 
@@ -9,8 +9,8 @@
 - 设计语言：原创 **Liquid Glass** 液态玻璃体系（磨砂渐变、边缘高光、折射光带、大圆角、胶囊控件、按压光晕）
 - 默认语言：简体中文（`values/`），预留英文资源（`values-en/`）
 
-> **直接安装**：[`dist/lumina-captions-v1.0.0.apk`](dist/lumina-captions-v1.0.0.apk)（15.98 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
-> SHA-256：`4d3909b287355133bc70dda08ac66dd663cd93a975fa0370ff0a0aa801b2e723`
+> **直接安装**：[`dist/lumina-captions-v1.0.1.apk`](dist/lumina-captions-v1.0.1.apk)（15.98 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
+> SHA-256：`d9187f4ef8efbf81ab846198fe772aecdf8aa93e2147c8101c3e229a69a26bbe`
 
 ---
 
@@ -36,7 +36,7 @@
 - **导出**：SRT / ASS / WebVTT / TXT / JSON × 仅原文 / 仅译文 / 双语，共 15 种组合；通过系统文档选择器保存到用户指定位置。
 
 ### 多 AI 服务系统
-- **ASR 适配器**：OpenAI 兼容（OpenAI Whisper / gpt-transcribe、Groq Whisper、硅基流动、自定义）、Deepgram 预录制、Azure AI Speech Fast Transcription、Google Cloud Speech v1、阿里云百炼 `qwen3-asr-flash`（OpenAI 兼容 chat 输入音频）、离线演示 ASR。
+- **ASR 适配器**：OpenAI 兼容（OpenAI Whisper / gpt-transcribe、Groq Whisper、硅基流动、自定义）、**DeepSeek ASR**（`POST /v1/tools/asr`，自动语言检测、≤120 秒 / 8 MiB、无时间戳按分片对齐）、Deepgram 预录制、Azure AI Speech Fast Transcription、Google Cloud Speech v1、阿里云百炼 `qwen3-asr-flash`（OpenAI 兼容 chat 输入音频）、离线演示 ASR。
 - **翻译适配器**：OpenAI 兼容 Chat（DeepSeek、OpenAI、通义千问、智谱 GLM、MiniMax、OpenRouter、硅基流动、自定义）、Google Gemini 原生 `generateContent`、Anthropic Claude 原生 Messages、离线演示翻译。
 - **独立配置与切换**：识别与翻译分别维护配置、激活项与备用服务；支持多条配置、保存/编辑/删除/测试连接/获取模型列表。
 - **可配置项**：名称、适配器、Base URL、模型 ID、API Key、超时、最大并发、音频分段长度、重试次数、自定义请求头、提示词、API 版本、JSON 模式、tokens 参数名与上限、费用单价、备用模型。
@@ -55,7 +55,7 @@
 
 ## 2. 页面截图
 
-> 截图目录：[`screenshots/`](screenshots/)。除特别说明外，均来自发布版 APK 在 `oppo_find_x8_ultra` AVD（Android 16/17 模拟器，1440×3168 竖屏）上的实际运行。
+> 截图目录：[`screenshots/`](screenshots/)（27 张）。除特别说明外，均来自发布版 APK 在 `oppo_find_x8_ultra` AVD（Android 16/17 模拟器，1440×3168 竖屏）上的实际运行；`23*` 三张为 v1.0.1 真实 DeepSeek API 验证截图。
 
 | 首页 | 实时字幕（待机） | 系统授权 |
 |---|---|---|
@@ -81,22 +81,38 @@
 |---|---|---|---|
 | ![设置](screenshots/16_settings.png) | ![样式](screenshots/17_settings_overlay_style.png) | ![用量](screenshots/18_settings_usage.png) | ![浅色](screenshots/20_settings_light.png) |
 
-更多截图：`05_realtime_silence_warning.png`（静音诊断）、`15b_provider_missing_key.png`（缺少 Key 提示）、`15c_provider_live_401.png`（真实 Groq 端点 401 错误处理）、`19_settings_privacy.png`（隐私与数据管理）、`22_permissions_device.png`（设备检查）。
+更多截图：`05_realtime_silence_warning.png`（静音诊断）、`15b_provider_missing_key.png`（缺少 Key 提示）、`15c_provider_live_401.png`（真实 Groq 端点 401 错误处理）、`19_settings_privacy.png`（隐私与数据管理）、`22_permissions_device.png`（设备检查）、`23_deepseek_asr_real_editor.png`（真实 DeepSeek ASR+翻译结果）、`23b/23c`（DeepSeek ASR/翻译启用状态）。
 
 > 说明：`06_overlay_subtitles.png` 与 `07_overlay_cross_app.png` 的演示字幕由 debug 构建的测试广播向实时流水线注入合成语音分片，经**真实** `RealtimePipeline → 演示 ASR/翻译网关 → 悬浮窗` 渲染；`20_settings_light.png` 取自 debug 构建。其余截图取自 release APK。详见 [docs/testing_report.md](docs/testing_report.md)。
 
 ---
 
+### DeepSeek ASR + DeepSeek 翻译真实链路实测（v1.0.1）
+
+使用真实 DeepSeek API Key 在模拟器 release APK 内完成：DeepSeek ASR（`POST /v1/tools/asr`）→ DeepSeek `deepseek-flash` 翻译。输入为 12.8 秒英文语音 WAV（系统 TTS 生成），输出：
+
+- 原文：`Hello everyone, welcome to Lumina Captions. Today we are testing DeepSeek speech recognition with a real audio clip. Please enjoy the video.`
+- 译文：`大家好，欢迎来到 Lumina Captions。今天我们正在用一段真实音频测试 DeepSeek 的语音识别功能。请欣赏视频。`
+- 后台任务耗时约 6 秒（模拟器）；字幕时间轴 `00:00.0 → 00:12.8`（DeepSeek 返回 `duration_ms=12800`，无分段时间戳）。
+
+| 真实 ASR + 翻译结果 | DeepSeek ASR 已启用 | DeepSeek 翻译已启用 |
+|---|---|---|
+| ![DeepSeek 实测](screenshots/23_deepseek_asr_real_editor.png) | ![ASR 启用](screenshots/23b_providers_asr_active.png) | ![翻译启用](screenshots/23c_providers_translation_active.png) |
+
+> 验证细节与命令见 [docs/testing_report.md](docs/testing_report.md) 第 2.1 / 4.4 节；Key 仅通过环境变量/应用内 Keystore 加密存储使用，未写入源码、文档、日志或 APK，验证后已清除模拟器应用数据。**请轮换在对话中公开过的 Key。**
+
+---
+
 ## 3. 快速开始
 
-1. 安装 `dist/lumina-captions-v1.0.0.apk`（允许安装未知来源应用）。
+1. 安装 `dist/lumina-captions-v1.0.1.apk`（允许安装未知来源应用）。
 2. 首次打开按「权限与兼容性引导」授权：
    - **录音权限**：内部音频采集（Android 10+ 同样要求）与麦克风备选都需要；
    - **悬浮窗权限**：跨应用悬浮字幕；
    - **通知权限**：前台服务状态、暂停/结束入口、视频任务进度；
    - **电池优化 / 后台运行**：ColorOS 上按页面引导设置「允许后台运行、自启动、最近任务锁定」，避免锁屏后被冻结。
 3. 无 API Key 时默认使用 **演示模式**：直接体验实时字幕（emulator 无声音输入时会提示静音）与视频字幕全流程。
-4. 接入真实 AI：进入「AI 服务」→ 选择预设模板或自定义 → 填写 API Key →「测试连接」→「保存并启用」。识别与翻译可分别启用；建议为两者都配置一个**备用服务**。
+4. 接入真实 AI：进入「AI 服务」→ 选择预设模板或自定义 → 填写 API Key →「测试连接」→「保存并启用」。识别与翻译可分别启用（已实测：**DeepSeek ASR** 识别 + **DeepSeek** 翻译；亦可识别用 Groq/OpenAI/SiliconFlow 等、翻译用 DeepSeek）；建议为两者都配置一个**备用服务**。
 5. 更详细的 API 配置教程与使用说明见 [docs/user_guide.md](docs/user_guide.md)、[docs/api_providers.md](docs/api_providers.md)。
 
 ---
@@ -119,7 +135,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 # Release APK（本地交付签名使用 debug keystore；商店发布请替换签名配置）
 ./gradlew :app:assembleRelease
-# 输出：app/build/outputs/apk/release/app-release.apk → dist/lumina-captions-v1.0.0.apk
+# 输出：app/build/outputs/apk/release/app-release.apk → dist/lumina-captions-v1.0.1.apk
 ```
 
 > **Windows 中文路径说明**：工程目录 `AI字幕` 含非 ASCII 字符。`gradle.properties` 已设置 `android.overridePathCheck=true`，编译/打包 APK 均正常；但 Gradle 的 `testDebugUnitTest` 测试工作进程在含中文的 classpath 下会 `ClassNotFoundException`。单元测试请在 ASCII 路径副本中运行（步骤见 [docs/testing_report.md](docs/testing_report.md)），源码无需修改。
@@ -148,7 +164,7 @@ app/src/main/java/com/lumina/captions/
 ├── ui/                                    # 主题、液态玻璃组件、导航与各页面 ViewModel/Screen
 └── util/                                  # 通知、视频元数据、格式化、导航/导入总线
 app/src/debug/                              # 仅 debug 构建：测试用合成语音注入广播接收器（release 不包含）
-app/src/test/                               # 63 项 JVM 单元测试
+app/src/test/                               # 73 项离线 JVM 单元测试（含 10 项 DeepSeek ASR 适配器测试）
 docs/                                       # 架构、Provider、UI、兼容性、测试、用户指南
 ```
 
@@ -156,13 +172,15 @@ docs/                                       # 架构、Provider、UI、兼容性
 
 ## 6. 测试与已知限制（摘要）
 
-- **JVM 单元测试**：63 项全部通过（VAD 9、字幕格式 10、Provider 解析/错误分类 16、翻译 JSON 解析 13、MockWebServer 适配器合约 15）。
+- **JVM 单元测试**：**73 项离线测试全部通过**（VAD 9、字幕格式 10、DeepSeek ASR 适配器 10、Provider 解析/错误分类 16、翻译 JSON 解析 13、MockWebServer 适配器合约 15）。
+- **真实 DeepSeek API 验证（4 项 live 测试 + App 端到端）**：DeepSeek ASR 识别 12.8 s 英文语音（返回准确转写，`duration_ms=12800`）；DeepSeek `deepseek-flash` 翻译（含上下文/术语表，输入 405 / 输出 244 tokens）；App 内配置 DeepSeek ASR + DeepSeek 翻译，导入语音 WAV 后台生成 1 条英文原文 + 中文译文，耗时约 6 s（模拟器）；无效 Groq Key 真实 401 错误映射通过。
 - **模拟器实测（Android 16/17 AVD，API 37.2）**：
   - Release APK 安装启动、页面导航、分享/文件选择器导入、MediaProjection 授权、前台服务与通知、悬浮窗（拖动、暂停、悬浮球、跨应用显示）、视频任务后台处理/重启恢复、编辑器、导出 SRT 并通过系统保存、Keystore 加密与 DB 无机密校验均通过。
   - 真实 Groq 端点无效 Key 测试返回 401 并正确映射提示（`15c_provider_live_401.png`）。
+  - **真实 DeepSeek 全链路**：App 内保存并启用 DeepSeek ASR（静音探针测试 807 ms）+ DeepSeek 翻译（模型列表 2 个，516 ms），导入英文语音 WAV（12.8 s）后台生成「Hello everyone, welcome to Lumina Captions…」→「大家好，欢迎来到 Lumina Captions。今天我们正在用一段真实音频测试 DeepSeek 的语音识别功能。请欣赏视频。」，见 `23_deepseek_asr_real_editor.png`、`23b_providers_asr_active.png`、`23c_providers_translation_active.png`。
   - 模拟器 `-no-audio` 下内部音频采集为静音，静音约 8.5 s 后正确给出降级提示；真实视频音频捕获未在真机验证。
 - **未验证项（必须如实说明）**：
-  - 未使用**有效真实 API Key** 执行真实 ASR/翻译（无可用 Key）；适配器逻辑、请求合约与错误路径已由单测/模拟服务/真实 401 验证，但真实模型输出质量/延迟/计费需用户以自己 Key 实测。
+  - 除 DeepSeek（英文合成语音、ASR + 翻译、文件/后台链路）与真实 Groq 401 错误路径外，其余服务商（OpenAI/Groq ASR、Deepgram、Azure、Google、阿里云、Gemini、Anthropic、Qwen、GLM、MiniMax、OpenRouter、SiliconFlow）**尚未用有效 Key 实测**；其适配器已由单测/MockWebServer 覆盖。实时字幕使用真实 API 的直播音频延迟未测。
   - 未在 **OPPO Find X8 Ultra / ColorOS 16 真机**上验证权限路径、后台保活、实机音质与延迟；当前结论来自模拟器与官方文档。
   - 未完成真实 30 分钟以上长视频、网络中断恢复、真实暂停/继续竞态与麦克风拾音的真机测试。
 - 已知限制：内部音频采集受系统策略约束（禁止捕获应用、DRM、通话/通知音等无法采集）；MKV/MOV 可解码性取决于设备系统解码器；实时延迟受服务商与网络影响，未虚报固定 1–3 秒指标。

@@ -494,7 +494,7 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Lumina 字幕 1.0.0", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text("Lumina 字幕 1.0.1", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                             Text(
                                 "Liquid Glass · Kotlin / Jetpack Compose / Media3 / Room",
                                 style = MaterialTheme.typography.labelSmall,

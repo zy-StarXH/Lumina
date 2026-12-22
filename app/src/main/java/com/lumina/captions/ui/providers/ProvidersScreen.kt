@@ -460,6 +460,7 @@ private fun ProviderEditorDialog(
     val adapterOptions = if (kind == AiKind.ASR) {
         listOf(
             Adapters.OPENAI_ASR,
+            Adapters.DEEPSEEK_ASR,
             Adapters.DEEPGRAM_ASR,
             Adapters.AZURE_FAST_ASR,
             Adapters.GOOGLE_V1_ASR,
@@ -698,6 +699,7 @@ private fun ProviderEditorDialog(
                 enabled = !editorState.saving,
                 supportingText = when (adapter) {
                     Adapters.AZURE_FAST_ASR -> "请填写资源自定义域名，如 https://你的资源名.cognitiveservices.azure.com（替换模板中的 YOUR-RESOURCE）"
+                    Adapters.DEEPSEEK_ASR -> "默认 https://api.deepseek.com（也可填 .../v1，适配器会自动拼接 /tools/asr）"
                     Adapters.GOOGLE_V1_ASR -> "默认 https://speech.googleapis.com"
                     Adapters.ANTHROPIC_CHAT -> "默认 https://api.anthropic.com"
                     Adapters.GEMINI_CHAT -> "默认 https://generativelanguage.googleapis.com"
@@ -711,9 +713,13 @@ private fun ProviderEditorDialog(
                 placeholder = if (kind == AiKind.ASR) "如 whisper-large-v3-turbo" else "如 deepseek-flash",
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !editorState.saving,
-                supportingText = if (adapter == Adapters.AZURE_FAST_ASR) "Azure 快速转录不使用模型字段，保留默认值即可" else null,
+                supportingText = when (adapter) {
+                    Adapters.AZURE_FAST_ASR -> "Azure 快速转录不使用模型字段，保留默认值即可"
+                    Adapters.DEEPSEEK_ASR -> "DeepSeek ASR 接口不使用模型字段（无 model 参数），保留默认值即可"
+                    else -> null
+                },
             )
-            if (adapter != Adapters.AZURE_FAST_ASR) {
+            if (adapter != Adapters.AZURE_FAST_ASR && adapter != Adapters.DEEPSEEK_ASR) {
                 GlassButton(
                     text = "获取模型列表",
                     onClick = { buildConfig()?.let { viewModel.fetchModels(it) } ?: localError?.let { } },
@@ -872,6 +878,13 @@ private fun ProviderEditorDialog(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !editorState.saving,
                             supportingText = "默认 2025-10-15（支持 phraseList）",
+                        )
+                    }
+                    if (kind == AiKind.ASR && adapter == Adapters.DEEPSEEK_ASR) {
+                        Text(
+                            "DeepSeek ASR：POST /v1/tools/asr，multipart 仅发送 file 字段（16-bit PCM WAV 或 Ogg Opus），无 model/language 参数，自动检测语言且不返回语言标签；不支持流式与时间戳，字幕按音频分片对齐。单文件 ≤120 秒且 ≤8 MiB，按音频秒计费，429 表示并发请求过多（账号上限 50）。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
                         )
                     }
                     if (kind == AiKind.ASR && adapter == Adapters.GOOGLE_V1_ASR) {

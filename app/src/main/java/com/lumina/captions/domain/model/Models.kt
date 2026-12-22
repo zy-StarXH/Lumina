@@ -12,6 +12,7 @@ enum class AiKind(val labelZh: String) {
 /** Adapter identifiers persisted as strings so new providers never break the database schema. */
 object Adapters {
     const val OPENAI_ASR = "openai_asr"
+    const val DEEPSEEK_ASR = "deepseek_asr"
     const val DEEPGRAM_ASR = "deepgram_asr"
     const val AZURE_FAST_ASR = "azure_fast_asr"
     const val GOOGLE_V1_ASR = "google_v1_asr"
@@ -25,6 +26,7 @@ object Adapters {
 
     fun label(adapter: String): String = when (adapter) {
         OPENAI_ASR -> "OpenAI 兼容语音识别"
+        DEEPSEEK_ASR -> "DeepSeek 语音识别 (/v1/tools/asr)"
         DEEPGRAM_ASR -> "Deepgram 预录制"
         AZURE_FAST_ASR -> "Azure 快速转录"
         GOOGLE_V1_ASR -> "Google Speech v1"

@@ -1,8 +1,8 @@
-# 用户指南 & API 配置教程 — Lumina 字幕 v1.0.0
+# 用户指南 & API 配置教程 — Lumina 字幕 v1.0.1
 
 ## 1. 安装
 
-- 交付 APK：`dist/lumina-captions-v1.0.0.apk`（约 16 MB，Android 8.0+，目标 Android 16 / ColorOS 16）。
+- 交付 APK：`dist/lumina-captions-v1.0.1.apk`（约 16 MB，Android 8.0+，目标 Android 16 / ColorOS 16）。
 - 当前交付包使用本地调试证书签名，适合直接安装体验；如需上架或长期分发，请用你自己的 release keystore 重新签名构建。
 - 安装时系统可能提示“未知来源应用”，按提示允许即可（不同 ColorOS 版本路径略有差异）。
 
@@ -49,21 +49,23 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 
 入口：首页右上角 ✨ 或 「AI 服务 → 管理」。
 
-### 4.1 通用步骤（以 Groq + DeepSeek 为例）
+### 4.1 通用步骤（以 DeepSeek ASR + DeepSeek 翻译为例，已真实 API 实测）
 
-1. 进入「AI 服务」，在「语音识别 ASR」分区找到 **Groq Whisper** 卡片 → 点「编辑」。
+> DeepSeek 的语音识别不是 OpenAI 风格的 `/audio/transcriptions`，而是独立接口 **`POST https://api.deepseek.com/v1/tools/asr`**。Lumina v1.0.1 已内置 `deepseek_asr` 适配器与「DeepSeek ASR」模板，并用真实 Key 完成英文语音识别 + 翻译端到端验证。
+
+1. 进入「AI 服务」，在「语音识别 ASR」分区找到 **DeepSeek ASR** 卡片 → 点「编辑」。
 2. 在编辑对话框中：
-   - **配置名称**：自定义（如“Groq 日语识别”）。
-   - **适配器协议**：一般无需修改（OpenAI 兼容语音识别）。
-   - **Base URL**：`https://api.groq.com/openai/v1`（保持默认）。
-   - **模型 ID**：`whisper-large-v3-turbo`（可点「获取模型列表」后从返回列表选择；注意列表包含聊天模型，请仍然选择语音模型）。
-   - **API Key**：粘贴 Groq 控制台生成的 Key（`gsk_...`），右侧眼睛可临时显示。
-   - 点「测试连接」→ 成功提示“连接成功，可用模型 N 个（ms）”。
+   - **配置名称**：自定义（如“DeepSeek ASR”）。
+   - **适配器协议**：`DeepSeek 语音识别 (/v1/tools/asr)`。
+   - **Base URL**：`https://api.deepseek.com`（保持默认；填 `.../v1` 或完整 `/v1/tools/asr` 也可，会自动规范化）。
+   - **模型 ID**：`deepseek-asr`（占位；该接口无 model 参数，**不会发送**；因此不显示「获取模型列表」）。
+   - **API Key**：粘贴 DeepSeek 控制台生成的 Key，右侧眼睛可临时显示。
+   - 点「测试连接」→ 适配器发送 0.2 秒静音 WAV 验证 Key 与 ASR 路由，成功提示“连接成功（已通过 0.2 秒静音样本验证 DeepSeek ASR 鉴权与接口）”。
    - 点「保存并启用」→ 卡片变为“使用中”，首页“识别”一行更新。
 3. 在「字幕翻译」分区编辑 **DeepSeek**：
-   - Base URL `https://api.deepseek.com`，模型 `deepseek-flash`（或 `deepseek-v4-pro` 等，以账号可用为准）。
-   - 粘贴 DeepSeek API Key →「测试连接」→「保存并启用」。
-4. 回到首页确认识别/翻译名称已更新且不再显示“演示模式”；开始实时或视频任务前可先在「AI 服务」为两者分别设置**备用服务**（编辑 → 高级设置 → 备用服务）。
+   - Base URL `https://api.deepseek.com`，模型 `deepseek-flash`（或 `deepseek-v4-pro` 等，以账号可用为准）；JSON 模式保持开启。
+   - 粘贴同一 DeepSeek API Key →「测试连接」（调用 `/models` 返回可用模型）→「保存并启用」。
+4. 回到首页确认识别/翻译名称已更新且不再显示“演示模式”；开始实时或视频任务前可先在「AI 服务」为两者分别设置**备用服务**（编辑 → 高级设置 → 备用服务）。如识别使用其他服务（例如 Groq Whisper：编辑 Groq 卡片，Base URL `https://api.groq.com/openai/v1`，模型 `whisper-large-v3-turbo`，测试后保存并启用），翻译仍可独立使用 DeepSeek。
 
 ### 4.2 预设 ASR 模板
 
@@ -72,6 +74,7 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 | Groq Whisper | OpenAI 兼容 | `https://api.groq.com/openai/v1` | `whisper-large-v3-turbo` | 低延迟、高性价比；prompt 截断 600 字符 |
 | OpenAI Whisper | OpenAI 兼容 | `https://api.openai.com/v1` | `whisper-1` | 支持 `verbose_json` 时间戳；官方已标为 legacy（公告停用 2027-02-26） |
 | OpenAI gpt-transcribe | OpenAI 兼容 | `https://api.openai.com/v1` | `gpt-transcribe` | 模板已设 `responseFormat=json`，无时间戳，按分片对齐 |
+| **DeepSeek ASR** | DeepSeek `/v1/tools/asr` | `https://api.deepseek.com` | `deepseek-asr`（不发送） | **已实测**；multipart 仅发送 `file`；自动检测语言但不返回语言标签；≤120 秒且 ≤8 MiB；16-bit PCM WAV / Ogg Opus；无时间戳，字幕按分片对齐；429 为并发过多（上限 50） |
 | 硅基流动 SiliconFlow | OpenAI 兼容（最小字段） | `https://api.siliconflow.cn/v1` | `FunAudioLLM/SenseVoiceSmall` | 仅发送 `file + model`；仅返回整段文本，无时间戳 |
 | Deepgram | Deepgram | `https://api.deepgram.com` | `nova-3` | `utterances` 语句级时间戳；自动语言用 `language=multi` |
 | Google Cloud Speech | Google v1 | `https://speech.googleapis.com` | `latest_long` | `x-goog-api-key` 请求头；**不支持自动检测源语言**，必须指定；单段 ≤60 s；API Key 需在 GCP 启用 Speech-to-Text 并允许该 Key |
@@ -94,7 +97,7 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 | 硅基流动 SiliconFlow | OpenAI 兼容 | `https://api.siliconflow.cn/v1` | `deepseek-ai/DeepSeek-V4-Flash` | `jsonMode=true` |
 | 自定义翻译 | OpenAI 兼容 | 自填 | 自填 | 任意兼容 `/chat/completions` 服务 |
 
-> **重要**：以上模型名/端点为 2026-12-21 官方文档核对结果，服务商迭代很快。所有字段均可编辑；若测试或调用报 404/模型不存在，请先在服务商控制台确认模型 ID，再用编辑对话框里的「获取模型列表」选择可用模型。详见 `docs/api_providers.md`。
+> **重要**：以上模型名/端点为 2026-12-21/22 官方文档核对结果，服务商迭代很快。所有字段均可编辑；若测试或调用报 404/模型不存在，请先在服务商控制台确认模型 ID，再用编辑对话框里的「获取模型列表」选择可用模型。详见 `docs/api_providers.md`。
 
 ### 4.4 高级设置说明
 
@@ -103,7 +106,7 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 | 超时（秒） | 单次 HTTP 请求总超时（10–600） | 语音识别 90–120；翻译 60–90 |
 | 最大并发 | 视频分片并行 ASR 数（1–16） | Groq/Deepgram 可 3；OpenAI/Google/Azure 2；翻译批次目前串行，并发字段预留 |
 | 重试次数 | 可重试错误（429 限流/5xx/超时/网络/解析失败）的最大重试次数（0–5） | 推荐 2 |
-| 音频分段长度（ASR） | 视频/单句重新识别分段秒数（10–60，**当前流水线使用「设置 → 视频音频分段长度」全局值**；此字段保留给后续按 Provider 覆盖） | 默认 25 s；Google ≤60 s 同步限制内；阿里 ≤5 min |
+| 音频分段长度（ASR） | 视频/单句重新识别分段秒数（10–60，**当前流水线使用「设置 → 视频音频分段长度」全局值**；此字段保留给后续按 Provider 覆盖） | 默认 25 s；Google ≤60 s 同步限制内；阿里 ≤5 min；DeepSeek ≤120 s |
 | response_format / timestamp_granularities / minimalFields | 控制 OpenAI 兼容 ASR 的返回格式与请求字段 | 默认 verbose_json+时间戳；SiliconFlow 模板为 json + 仅 file+model；若服务 400 会自动降级 |
 | api-version（Azure） | Fast Transcription API 版本 | 默认 `2025-10-15` |
 | JSON 模式 / maxTokens / tokens 参数名 | 控制 OpenAI 兼容翻译的结构化输出与上限 | 默认开启 JSON + 2048 tokens + `max_tokens`；OpenAI 模板用 `max_completion_tokens`；若服务拒绝会自动逐级降级 |
@@ -115,7 +118,7 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 
 ### 4.5 测试连接与模型列表
 
-- **测试连接**：ASR/翻译的 OpenAI 兼容服务调用 `GET {baseUrl}/models`；Gemini 调用 `/v1beta/models`；Anthropic 调用 `/v1/models`；Deepgram 调用 `/v1/projects`；Azure 发送 0.2 s 静音样本到 fast transcription；阿里云调用 `/models`。缺少 Key 时会直接提示。
+- **测试连接**：ASR/翻译的 OpenAI 兼容服务调用 `GET {baseUrl}/models`；Gemini 调用 `/v1beta/models`；Anthropic 调用 `/v1/models`；Deepgram 调用 `/v1/projects`；Azure 与 DeepSeek ASR 发送 0.2 s 静音样本到各自 ASR 接口；阿里云调用 `/models`。缺少 Key 时会直接提示。
 - **获取模型列表**（编辑对话框）：需先填 Base URL 与 API Key；返回列表可点选填充模型 ID；若服务未提供 `/models` 会显示错误，请手动填写模型 ID。
 - **常见提示**：
   - `API Key 无效或已过期 (401)` → 检查 Key 是否复制完整、是否选错区域（如百炼/硅基流动国际站）。
@@ -221,6 +224,8 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 | 404 / `接口地址或模型不存在` | 检查 Base URL 不要包含 `/chat/completions` 或 `/audio/transcriptions`；确认模型 ID |
 | 400 / 请求参数被拒绝 | 阅读错误详情；尝试打开/关闭 JSON 模式、最小字段、改用正确 tokens 参数；查看 `docs/api_providers.md` |
 | 翻译 JSON 解析失败 | 多数模型会自动重试一次；若持续失败，关闭/开启 JSON 模式或更换模型（GLM-5.3+、DeepSeek、OpenAI、Gemini、Claude 支持较好） |
+| DeepSeek ASR 返回 400 / 413 | 仅支持 16-bit PCM WAV / Ogg Opus，单文件 ≤8 MiB、≤120 秒；Lumina 输出 16 kHz 单声道 PCM16 分片，默认 25 s 满足限制；若自定义分段请不超过 120 s |
+| DeepSeek ASR 返回 429 | 同时进行的请求超过账号上限（50 个）：降低最大并发或稍后重试；Lumina 会按 `Retry-After`/退避重试，主服务失败时切换备用服务 |
 | 视频任务卡在“处理中”很久 | 长视频提取较慢（尤其模拟器）；查看通知进度；若长时间无变化可取消后重试；确认未受 ColorOS 后台限制 |
 | 导出提示“当前内容模式下没有可导出的字幕” | 选择“仅译文”但所有译文为空/失败：先重新翻译，或选择“双语/仅原文” |
 | 实时无字幕但状态为 LIVE | 看是否出现静音警告；当前 App 可能禁止采集或处于 DRM/静音；改用麦克风模式 |
@@ -233,12 +238,12 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 
 **已知问题**
 1. 未在 ColorOS 16 真机验证内部音频采集、后台保活与延迟；模拟器 `-no-audio` 下只能验证静音诊断。
-2. 未用有效 API Key 实测真实识别/翻译质量与费用；模型名与接口可能随服务商更新，请以模板/模型列表为准。
+2. 已用真实 DeepSeek Key 验证 **DeepSeek ASR（英文 12.8 s 语音）+ DeepSeek 翻译（`deepseek-flash`）** 的适配器与 App 后台任务链路；但日语/中文真实语音、实时音频直播链路、计费核对与其他服务商（Groq/OpenAI/Deepgram/Azure/Google/阿里云/Gemini/Claude/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow）尚未用有效 Key 实测。模型名与接口可能随服务商更新，请以模板/模型列表为准。
 3. release 交付 APK 使用 debug keystore 签名；上架前请替换。
 4. UI 文案主要硬编码中文，`values-en` 仅覆盖应用名；完整英文界面为后续项。
 5. 实时识别采用分片 HTTP（非 WebSocket 流式）；延迟受服务商/网络影响，目标 1–3 s 需实测，不作保证。
 6. MKV/MOV 等格式的音频解码依赖设备系统解码器；不支持时给出明确错误。
-7. 模拟器上 `assembleRelease` 的 `lintVitalRelease` 耗时极长（本机约 12 小时），仅影响构建时长，不影响 APK 功能；后续建议本地关闭 `checkReleaseBuilds`，CI 单独跑 lint。
+7. v1.0.0 构建时 `lintVitalRelease` 在本机耗时极长（约 12 小时）；v1.0.1 已在 `app/build.gradle.kts` 将 `checkReleaseBuilds=false` 以使本地 release 构建约 1–2 分钟完成，lint 建议在 CI 单独执行。
 8. 实时悬浮窗宽度缩放/锁定/点击穿透已实现，但尚未逐项在真机手势下验证；点击穿透时按系统要求整体透明度限制在 80%。
 
 **后续计划**

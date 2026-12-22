@@ -1,0 +1,225 @@
+# 架构设计 — Lumina 字幕 v1.0.0
+
+## 1. 总览
+
+Lumina 采用**单 Gradle 模块（`:app`）+ Clean Architecture 分包 + MVVM**。选择单模块是为了在交付周期内降低构建/集成风险；包边界严格对应职责，后续可平滑拆分为多模块。
+
+```text
+┌──────────────────────────────── UI 层（Compose + ViewModel）──────────────────────────────┐
+│ Home · Realtime · Video · Editor · Providers · Settings · Permissions                      │
+│ 只依赖 domain 模型与 AppContainer 暴露的仓库/网关；不直接触碰 OkHttp、Room 实体、AudioRecord │
+└───────────────┬───────────────────────────────┬───────────────────────────────────────────┘
+                │                               │
+┌───────────────▼──────────────┐   ┌────────────▼───────────────────────────────────────────┐
+│ 平台编排层                    │   │ 领域 / 数据层                                           │
+│ RealtimeCaptionService        │   │ domain: ProviderConfig / VideoTask / SubtitleCue / ...  │
+│ RealtimePipeline              │   │ domain.subtitle: SubtitleFormatter（纯函数）            │
+│ RealtimeAudioCapture          │   │ data.repo: Provider / Usage / Task 仓库                 │
+│ OnlineVadSegmenter            │   │ data.db: Room (providers, usage_records, video_tasks,   │
+│ SubtitleOverlayController/View│   │           subtitle_cues)                                │
+│ VideoProcessor / TaskScheduler│   │ data.prefs: DataStore（AppSettings JSON）               │
+│ VideoTaskWorker (WorkManager) │   │ data.security: SecretVault（Keystore AES-256-GCM）      │
+│ AudioExtractor/ClipExtractor  │   └────────────┬───────────────────────────────────────────┘
+└───────────────┬───────────────┘                │
+                │                                │
+┌───────────────▼────────────────────────────────▼───────────────────────────────────────────┐
+│ AI Provider 层（provider/）                                                                 │
+│ AiGateway：解析激活服务 → 预算守卫 → 重试/退避 → 备用切换 → 用量计费                          │
+│ AsrRegistry: OpenAICompatibleAsr | Deepgram | AzureFast | GoogleV1 | AliyunQwen | Mock      │
+│ TranslationRegistry: OpenAiCompatible | Gemini | Anthropic | Mock                           │
+│ HttpSupport / ProviderErrors：OkHttp 取消感知 await、错误分类、脱敏、内嵌错误识别             │
+└────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+`di/AppContainer` 是唯一组装点：`AppDatabase`、`SettingsRepository`、`SecretVault`、`ProviderRepository`、`UsageRepository`、`TaskRepository`、`OkHttpClient`、`AsrRegistry`、`TranslationRegistry`、`AiGateway`、`TaskScheduler`、`VideoProcessor`，并在 `Application.onCreate` 启动 `bootstrap()`（种子数据、清理临时文件、恢复未完成任务）。
+
+## 2. 实时字幕架构
+
+### 2.1 授权与前台服务时序（Android 14+ 强制）
+
+```text
+Activity（可见）
+  └─ 点击「开始」→ 检查 RECORD_AUDIO（内部采集同样需要）→ 请求权限
+       └─ 允许 → MediaProjectionManager.createScreenCaptureIntent(
+                    API 34+ 使用 MediaProjectionConfig.createConfigForDefaultDisplay())
+            └─ 系统弹窗「Share entire screen」→ onActivityResult(RESULT_OK, data)
+                 └─ ContextCompat.startForegroundService(ACTION_START + resultCode + data Intent)
+                      └─ Service.onStartCommand
+                           ├─ 1. ServiceCompat.startForeground(type = MEDIA_PROJECTION|MICROPHONE)
+                           ├─ 2. getMediaProjection(resultCode, data)
+                           ├─ 3. registerCallback(onStop = 停止采集并报错)
+                           ├─ 4. AudioRecord.Builder.setAudioPlaybackCaptureConfig(...)
+                           │       usages = MEDIA | GAME | UNKNOWN；16 kHz / mono / PCM16
+                           └─ 5. startRecording → 捕获循环（Dispatchers.IO）
+```
+
+- 顺序错误（先 `getMediaProjection` 后 `startForeground`）会在 Android 14+ 抛 `SecurityException`；每个会话都必须重新授权，绝不复用授权结果。
+- 纯音频采集**不创建 VirtualDisplay**，避免不必要的屏幕画面处理；`MediaProjection.Callback` 必须注册并在 `onStop` 停止 `AudioRecord`。
+- 内部模式声明 `mediaProjection|microphone` 双 FGS 类型，使 UI 可见时切换麦克风/降级无需更改服务类型；麦克风模式只声明 `microphone`。
+- 系统回调 `onStop`（用户点击状态栏停止共享、锁屏等）→ `handleFatalError` → 错误状态展示 3.2 s → 清理并 `stopSelf`。
+- `START_NOT_STICKY`：进程被杀后不会在无用户授权的情况下自动恢复采集。
+
+### 2.2 音频 → 字幕流水线
+
+```text
+AudioRecord.read(40 ms) ──► 静音监视（8.5 s，RMS + 可选反射 isClientSilenced）
+        │
+        ▼
+OnlineVadSegmenter（20 ms 帧）
+  ├─ 预卷 280 ms；2 帧超阈值起段（迟滞）
+  ├─ 临时片段：每 1.7 s 整段累计缓冲（同一 segmentId，可被后续替换）
+  ├─ 结束：静音 620 ms（至少 220 ms 真实语音帧）或时长 ≥ 9.5 s
+  └─ flush()：停止/结束时的尾段
+        │  SpeechChunk(segmentId,startMs,endMs,pcm,isFinal)
+        ▼
+RealtimePipeline（SupervisorJob + Dispatchers.Default）
+  ├─ 临时路径：取消上一个 interimJob → 写临时 WAV → ASR → publishInterim(source)
+  │             → 文本变化且距上次 ≥ 0.9 s 时翻译 → publishInterim(source+translation)
+  ├─ 确认路径：有界 Channel(48, DROP_OLDEST) → 顺序消费
+  │             → 写临时 WAV → ASR（带最近 3 句 prompt）→ 上下文翻译（最近 5 句+术语表）
+  │             → publishFinal（每个 ASR 段一条；sequence = segmentId*1000+1+i）
+  └─ 过期判定：segmentId ≤ latestFinalized 或 ≠ latestInterimRequested 的结果直接丢弃
+        │
+        ▼
+RealtimeStateBus（StateFlow，进程级单例）
+  ├─ Compose 实时页：state（过滤 20 Hz amplitude 字段）+ 独立 meterFlow（波形）
+  ├─ 通知：仅订阅 status/paused/current/warnings/error 的去重流，避免按帧刷新
+  └─ RealtimeCaptionService：转成 OverlayRenderState → SubtitleOverlayController → Canvas View
+```
+
+关键设计：
+- **临时片段与确认结果共用 segmentId**，确认结果一旦开始处理，任何延迟返回的临时结果都会被丢弃，避免字幕回退/闪烁。
+- **异步上下文**：`contextSources/contextTranslations` 只收录已确认句子，受锁保护，最多 5 句；临时翻译使用已确认上下文，保证连贯。
+- **临时翻译节流**：源文本未变化或距上次不足 0.9 s 不重复调用，控制 API 成本；确认结果始终翻译。
+- **错误分级**：AUTH / PAYMENT / FORBIDDEN / QUOTA / BUDGET / CONFIG 为致命错误，停止会话并展示；RATE_LIMIT / SERVER / TIMEOUT / NETWORK / INVALID_RESPONSE 由网关重试，仍失败则作为非致命告警，原文保留。
+- **临时 WAV**：位于 `cacheDir/realtime_tmp`，每次请求 `finally` 删除，`stop()` 清理目录；**默认不保存实时音频**。
+- **延迟口径**：`SystemClock.elapsedRealtime() - (sessionStartElapsed + chunk.endMs)`，包含尾部静音等待、ASR 与翻译耗时；只在有确认结果时显示，不虚报固定值。
+
+### 2.3 状态机（`RealtimeStatus`）
+
+```text
+IDLE ──start──► STARTING ──采集+管线就绪──► RUNNING ⇄ PAUSED
+                  │                            │
+                  └──── 失败/投影停止/致命错误 ──► ERROR ──(3.2s)──► 停止前台服务
+                                                 ▲
+RUNNING/PAUSED ──用户结束──────────────────────────┘(IDLE)
+```
+
+暂停语义：保持 `AudioRecord` 打开但丢弃音频、重置 VAD、取消临时请求、确认队列暂停消费（在途确认完成后停住）；恢复后不会带入暂停期间的音频。服务状态由 `RealtimeCaptionService` 独占，UI 只发送命令 Intent。
+
+## 3. 视频字幕架构
+
+### 3.1 流水线与检查点
+
+```text
+TaskScheduler.enqueue(taskId) → WorkManager 唯一任务 "lumina_video_task_{id}"
+        ▼
+VideoTaskWorker（CoroutineWorker，ForegroundInfo dataSync + 进度通知）
+        ▼
+VideoProcessor.process(taskId)
+  1. 解析 Provider：任务保存的 ID 仍有效则沿用，否则回退当前激活服务（并更新任务）
+  2. 提取阶段（2%→14%）
+       AudioExtractor: MediaExtractor → MediaCodec 解码 → MonoResampler(16 kHz 单声道 PCM16)
+       → ChunkedWavSink 按 25 s 切 chunk_0000.wav...
+       可复用判定：目录分片数 == task.chunkCount；否则清理音频/字幕并从头提取
+  3. 识别阶段（14%→58%）
+       pending = chunks - completedChunks
+       Semaphore(asrConfig.maxConcurrency)，每片：
+         gateway.transcribe(AsrRequest(segmentId=chunk.index)) → 字幕列表
+         replaceChunkCues：删除 [chunk*1000, chunk*1000+999] 旧字幕并写入新字幕（先提交字幕）
+         checkpoint：completedChunks += index，保存任务（后写检查点）
+         保存前检查 DB 状态：若已 PAUSED/CANCELLED 则抛 CancellationException（不覆盖用户状态）
+  4. 翻译阶段（58%→94%）
+       待翻译 = 非 EDITED 且未 TRANSLATED/译文为空的字幕（按 startMs,index 排序）
+       每 16 条一批；上下文取批前最多 5 条原文/已译译文；每批成功后逐条 updateCue
+       显式 source==target 时直接复制原文，不调用 API
+  5. 最终化（96%→100%）
+       删除任务音频目录 → status=COMPLETED, stage=DONE, progress=1
+```
+
+- **幂等性**：ASR 以 `chunk.index` 为界替换字幕范围；翻译只处理未翻译/非手动编辑条目；重试从已完成检查点继续。
+- **暂停/取消**：UI 调用 `scheduler.cancel(id)` + `updateTaskStatus(PAUSED/CANCELLED)`；Worker 取消后 `process()` 重新抛出 `CancellationException`，不会把状态写成 FAILED。取消时额外清理字幕与临时音频；暂停保留全部检查点。恢复/重试重新入队，Worker 检查 `PAUSED/CANCELLED` 防止在途响应覆盖状态。
+- **重启恢复**：`AppContainer.bootstrap()` 查询 `QUEUED/RUNNING` 任务并重新入队（`REPLACE`）；WorkManager 自身也持久化队列。演示实测验证了进程重启后自动完成。
+- **字幕索引**：chunk 内字幕使用 `chunkIndex*1000 + segmentIndex`，保证并行完成顺序不影响时间排序，删除/替换按范围幂等；因此 UI/导出不依赖索引连续性。
+
+### 3.2 单句重新识别
+
+`AudioClipExtractor` 复用 MediaExtractor/MediaCodec 从音频轨道起点解码并丢弃片段窗口前样本，只保留 `[startMs-150, endMs+150]` 到临时 WAV（与任务相同 16 kHz 单声道），随后 `gateway.transcribe`（附前 3 句上下文），按与原句时间重叠的 ASR 段组合新原文，再调用单句上下文翻译。失败时保留原文并给出明确提示。
+
+## 4. AI Provider 层
+
+### 4.1 抽象
+
+```kotlin
+interface AsrProvider {
+  val adapterId: String
+  suspend fun transcribe(config: ProviderConfig, request: AsrRequest): AsrResult
+  suspend fun testConnection(config: ProviderConfig): ConnectionTestResult
+  suspend fun listModels(config: ProviderConfig): List<String> = emptyList()
+}
+interface TranslationProvider {
+  val adapterId: String
+  suspend fun translate(config: ProviderConfig, request: TranslationRequest): TranslationResult
+  suspend fun testConnection(config: ProviderConfig): ConnectionTestResult
+  suspend fun listModels(config: ProviderConfig): List<String> = emptyList()
+}
+```
+
+`ProviderConfig.adapter` 是持久化字符串，注册表映射到实现；上层只调用 `AiGateway`，切换 Provider 不影响流水线/UI。
+
+### 4.2 适配器与兼容性降级
+
+| 适配器 | 覆盖 | 关键行为 |
+|---|---|---|
+| `openai_asr` | OpenAI（Whisper / gpt-transcribe）、Groq、SiliconFlow、自定义 | multipart；`extra[responseFormat/timestampGranularities/minimalFields]`；400 自动降级：去掉可选字段→json→仅 file+model（+language） |
+| `deepgram_asr` | Deepgram | 原始 WAV body + `Authorization: Token`；`utterances=true`，自动语言 `language=multi`；utterances→words→transcript 三级解析 |
+| `azure_fast_asr` | Azure AI Speech | `transcriptions:transcribe?api-version=2025-10-15`，`definition.locales`（auto 为空=多语言模型），解析毫秒 offset/duration；测试用 0.2 s 静音样本鉴权 |
+| `google_v1_asr` | Google Cloud Speech v1 | `x-goog-api-key` 头，LINEAR16/16 kHz，`enableWordTimeOffsets`，`resultEndTime` 顺序切片；不支持自动检测（明确报错） |
+| `aliyun_qwen_asr` | 阿里云百炼 `qwen3-asr-flash` | OpenAI 兼容 chat + `input_audio` base64 data URI；单段 ≤10 MB/5 min，无时间戳按分片对齐 |
+| `mock_asr` / `mock_translation` | 离线演示 | 确定性双语短句，240/220 ms 模拟延迟，无网络、零费用 |
+| `openai_chat` | DeepSeek、OpenAI、Qwen、GLM、MiniMax、OpenRouter、SiliconFlow、自定义 | JSON Object 模式可配；400 降级：去 JSON 模式→`max_completion_tokens`→`max_tokens`→去 max_tokens→去 temperature；`finish_reason=length` 视为截断；识别 200 内嵌错误 |
+| `gemini_chat` | Gemini 原生 | `systemInstruction` + `responseMimeType` + `responseJsonSchema` + `maxOutputTokens`；过滤 `thought:true`；MAX_TOKENS 截断报错；400 回退无 schema |
+| `anthropic_chat` | Claude 原生 | `x-api-key` + `anthropic-version`（默认 `2026-10-21`，可配）；`output_config.format` JSON Schema；400 回退无结构化输出；401 回退 `Authorization: Bearer`；`stop_reason=max_tokens` 报错 |
+
+### 4.3 网关弹性与计费
+
+- **解析**：指定 providerId（任务/会话固定）或当前激活配置；校验 URL 为 HTTPS、Key 存在。
+- **预算**：`settings.spendLimitEnabled` 时，非演示服务调用前检查 `UsageRepository.monthCostUsd()`，达上限抛 `BUDGET`（不重试/不降级）。
+- **重试**：仅对 `RATE_LIMIT / SERVER / TIMEOUT / NETWORK / INVALID_RESPONSE`；次数 `config.maxRetries`（0–5）；延迟优先 `Retry-After`，否则 `800ms * 2^attempt + jitter`，上限 12 s。
+- **备用**：主服务重试耗尽后，若 `backupProviderId` 指向同类型、配置有效且非自身，则对备用服务做完整重试；都失败时合并错误消息。
+- **错误分类**：HTTP 状态 + 服务端 message 关键字 + 内嵌错误（OpenRouter `error` 对象、MiniMax `base_resp.status_code`、智谱/阿里错误码、余额/配额关键字）；401/402/403/429/5xx/超时等映射为中文可操作提示。错误展示前经 `redactSecrets` 去掉 Bearer/sk-/AIza/`api_key=` 等片段。
+- **计费**：ASR 按请求音频秒数 × 配置 `audioCostPerMinute`；翻译按返回 token usage（缺失时由字符数估算）× 每百万输入/输出单价；每次调用写入 `usage_records`（演示模式成本强制 0）。限额月份按本地时区当月 1 日 00:00 起算。
+
+## 5. 数据与存储
+
+| 存储 | 内容 | 说明 |
+|---|---|---|
+| Room `lumina.db` v1 | `providers`、`usage_records`、`video_tasks`、`subtitle_cues` | `subtitle_cues` 外键级联删除；不存 API Key |
+| DataStore `lumina_settings` | 单个 `app_settings_json`（`AppSettings`，含 `OverlayConfig`） | 版本化序列化；`ignoreUnknownKeys` 向后兼容 |
+| SharedPreferences `lumina_secret_vault` | `provider_api_key_{id}` → `v1:iv:ciphertext` | AES-256-GCM，Keystore 别名 `lumina_vault_aes256_gcm`（不可导出，每次随机 IV） |
+| `filesDir/tasks/{id}/audio/` | 提取的 WAV 分片 | 仅处理中任务保留；完成后/取消时删除 |
+| `cacheDir/thumb_*.jpg` | 缩略图 | 删除任务/清理缓存时删除 |
+| `cacheDir/realtime_tmp`、`editor_clip` | 实时/单句重识别临时 WAV | 即用即删；启动/清理时兜底 |
+| 备份 | 全部排除（`allowBackup=false`、`dataExtractionRules` 排除所有域） | 避免把密文/偏好迁出设备 |
+
+## 6. 并发与性能
+
+- **线程**：UI 主线程仅 Compose 与 Service 编排；捕获循环 `Dispatchers.IO`；VAD 在捕获线程同步计算；Provider 网络使用 OkHttp 异步回调 + 协程挂起（取消时 `Call.cancel()`）；文件/解码/导出 `Dispatchers.IO`；Room 自带调度。
+- **有界资源**：确认队列容量 48（满则丢最旧并告警）；ASR 并发信号量限制；音频逐块写入磁盘，不在内存加载整段视频；实时 VAD 段缓冲最大 ~10 s PCM（~320 KB）；字幕/历史有界（实时历史 40 条，UI 显示最近 12 条）。
+- **避免主线程/重组浪费**：`RealtimeViewModel` 把 20 Hz 振幅拆到独立 `meterFlow`；通知只对意义变化去重；背景 `LiquidBackground` 为静态绘制，动态效果仅在局部（波形、按压、进度流光、悬浮球律动）。
+- **省电/低动效**：`PerformanceMode.POWER_SAVER` 降低波形/律动帧率、关闭进度流光与高刷新率；`reduceMotion` 关闭缩放/淡入/律动；高刷新率在 `MainActivity` 通过 `preferredDisplayModeId` 选择最高模式，省电模式或系统省电时回退 60 Hz。
+- **API 成本控制**：VAD 过滤静音；临时翻译节流；视频分片检查点与已翻译跳过；术语表/提示词仅在非空时加入；演示模式零费用且不受限额影响。
+
+## 7. 安全与隐私边界
+
+- 客户端 BYOK（用户自带 Key）意味着运行中的 App 必须解密 Key 才能发请求；已做到不落盘明文、不进日志/数据库/备份；无法防御已 Root 设备的运行时内存抓取（见 `docs/api_providers.md` 第 6 节）。
+- 仅允许 HTTPS Base URL；自定义请求头禁止覆盖鉴权头（`Authorization`/`x-api-key`/`Ocp-Apim-Subscription-Key` 等由适配器管理）；OkHttp 未安装日志拦截器。
+- 不读取屏幕画面（不创建 VirtualDisplay），仅捕获允许的媒体音频；对禁止捕获应用不绕过；明确展示数据流向与运行状态。
+- 已知限制：平台/编码器兼容性、ColorOS 后台策略、DRM/opt-out 应用、Android 10 以下无内部采集等均在 UI/文档中说明。
+
+## 8. 扩展点
+
+- **新增 Provider**：实现 `AsrProvider`/`TranslationProvider` → 在 Registry 注册 → 在 `ProviderTemplates` 加模板 → 在管理页 adapter 列表加入。无需改流水线/UI。
+- **实时 WebSocket 流式**：可在 `RealtimePipeline` 增加 `StreamingAsrSession` 分支，沿用 `SpeechChunk` 与 `RealtimeStateBus`；当前分片方案保留为所有服务的通用基线。
+- **字幕烧录导出**：可在 `VideoProcessor` 完成后基于 Media3 Transformer 或平台 MediaMuxer 叠加 ASS 渲染，复用 `SubtitleFormatter` 与 Room 字幕。
+- **国际化**：Compose 文案目前多为中文字面量；迁移至 `strings.xml` 后 `values-en` 即可覆盖。

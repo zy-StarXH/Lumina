@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug-only test harness: lets adb verify the realtime pipeline/overlay without host audio.
+         This receiver is not part of release builds. -->
+    <application>
+        <receiver
+            android:name=".DebugInjectReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.lumina.captions.DEBUG_INJECT_CHUNK" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

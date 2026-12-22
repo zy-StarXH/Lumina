@@ -1,0 +1,138 @@
+{
+  "project": "Lumina 字幕 (Lumina Captions)",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "updatedAt": "2026-12-22",
+  "phase": "Phase 5 partial — implementation, unit tests, release build and emulator verification complete; real-device and valid-API-key verification pending",
+  "app": {
+    "applicationId": "com.lumina.captions",
+    "debugApplicationId": "com.lumina.captions.debug",
+    "minSdk": 26,
+    "targetSdk": 36,
+    "compileSdk": "36.1",
+    "language": "Kotlin",
+    "ui": "Jetpack Compose + Material 3 + custom Liquid Glass",
+    "architecture": "Single app module with Clean Architecture packages (ui/domain/data/provider/audio/realtime/overlay/video) + MVVM",
+    "di": "Manual AppContainer (no Hilt)"
+  },
+  "environment": {
+    "jdk": "OpenJDK 21.0.10 at D:\\andriod_studio\\jbr",
+    "androidSdk": "D:\\andriod_sdk (platform android-36.1, build-tools 36.1.0 & 37.0.0, platform-tools 37.0.0)",
+    "gradle": "8.13 (wrapper)",
+    "agp": "8.13.2",
+    "kotlin": "2.1.21",
+    "ksp": "2.1.21-2.0.1",
+    "emulatorAvd": "oppo_find_x8_ultra (emulator-5554, image android-37.2/google_apis_ps16k/x86_64, headless swiftshader, no-audio, portrait via user_rotation=1)",
+    "physicalDeviceConnected": false,
+    "realApiKeysAvailable": false
+  },
+  "deliverables": {
+    "apk": "dist/lumina-captions-v1.0.0.apk",
+    "apkSizeBytes": 15984242,
+    "apkSha256": "4d3909b287355133bc70dda08ac66dd663cd93a975fa0370ff0a0aa801b2e723",
+    "apkSigning": "APK Signature Scheme v2, debug keystore (local deliverable; replace for store release)",
+    "screenshots": "screenshots/ (24 curated PNGs, 1440x3168 portrait)",
+    "exportedSrtSample": "testdata/exported-sample-30s.zh.srt",
+    "docs": [
+      "AGENTS.md",
+      "README.md",
+      "PROGRESS.md",
+      "PROJECT_STATE.json",
+      "CHANGELOG.md",
+      "docs/architecture.md",
+      "docs/api_providers.md",
+      "docs/ui_design.md",
+      "docs/coloros_compatibility.md",
+      "docs/testing_report.md",
+      "docs/user_guide.md"
+    ]
+  },
+  "features": {
+    "realtime": [
+      "AudioPlaybackCapture internal audio (API 29+) via MediaProjection",
+      "Microphone fallback selected by user",
+      "Adaptive energy VAD with pre-roll, interim chunks, finalization, max-length split",
+      "Interim/final ASR pipeline with ordered finals and stale-result drop",
+      "Context-aware translation (last 5 lines), glossary, custom prompt",
+      "Foreground service + ongoing notification with pause/resume/stop",
+      "8.5s silence diagnostic with honest opt-out/DRM guidance",
+      "Overlay glass capsule: drag, width resize, font/opacity/lines/theme, lock, click-through, floating ball, pause/resume, mode cycle, safe-area/rotation handling"
+    ],
+    "video": [
+      "SAF picker and ACTION_SEND share import",
+      "MediaExtractor/MediaCodec decode to 16kHz mono WAV chunks (10-60s, default 25s)",
+      "WorkManager dataSync foreground worker: queue, progress notification, pause, resume, cancel, retry, restart recovery",
+      "Bounded-concurrency ASR with idempotent per-chunk checkpoints",
+      "Batched context-aware translation with checkpointing",
+      "Editor: Media3 preview with caption overlay, search, inline edit, timecode validation, single-cue retranslate and retranscribe (AudioClipExtractor)",
+      "Export SRT/ASS/VTT/TXT/JSON x source/translation/bilingual via SAF create document"
+    ],
+    "providers": {
+      "asrAdapters": ["openai_asr (OpenAI/Groq/SiliconFlow/Custom)", "deepgram_asr", "azure_fast_asr", "google_v1_asr", "aliyun_qwen_asr", "mock_asr"],
+      "translationAdapters": ["openai_chat (DeepSeek/OpenAI/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow/Custom)", "gemini_chat", "anthropic_chat", "mock_translation"],
+      "gateway": ["monthly spending cap", "retry/backoff with Retry-After", "primary/backup failover", "HTTP and embedded error classification", "usage and estimated cost accounting"],
+      "secrets": "Android Keystore AES-256-GCM, ciphertext in private SharedPreferences (v1:iv:ciphertext), excluded from backups"
+    }
+  },
+  "verification": {
+    "unitTests": {
+      "total": 63,
+      "passed": 63,
+      "failed": 0,
+      "skipped": 0,
+      "classes": {
+        "VadTest": 9,
+        "SubtitleFormatterTest": 10,
+        "ProviderParsingTest": 16,
+        "TranslationParserTest": 13,
+        "ProviderHttpTest": 15
+      },
+      "note": "Executed in an ASCII-path copy of the project because Gradle's test worker cannot load classes from the CJK workspace path; source unchanged."
+    },
+    "releaseBuild": {
+      "status": "success",
+      "output": "app/build/outputs/apk/release/app-release.apk",
+      "debugReceiverLeaked": false,
+      "signatureVerified": true,
+      "note": "lintVitalRelease took ~12 hours on this machine; APK itself is valid. Consider disabling checkReleaseBuilds for local release builds."
+    },
+    "emulatorVerified": [
+      "Release APK install (streamed) and cold launch",
+      "Navigation across home/realtime/video/providers/settings/permissions; light and dark themes rendered",
+      "MediaProjection consent dialog (Share entire screen) and RealtimeCaptionService foreground start with mediaProjection|microphone types",
+      "Overlay capsule appears, pauses/resumes in sync with UI, minimizes to ball, expands, drags, renders bilingual subtitle text (debug pipeline injection) and remains across apps (home launcher)",
+      "Silence detection warning after ~8.5s on no-audio emulator",
+      "Video 30s 1920x1080 MP4 imported through DocumentsUI: metadata+thumbnail, task queued, progress UI, completed, auto-resumed and completed after process restart due to fix verification",
+      "Editor: ExoPlayer preview, 3 cues, expand/edit, retranslate, retranscribe (AudioClipExtractor), export SRT saved via ACTION_CREATE_DOCUMENT and pulled; file verified",
+      "Providers: card list, edit dialog, missing-key test error, real Groq endpoint 401 error handling with timing, save with fake key encrypted in Keystore vault, restart decrypts key, activate switch, clear-all-keys returns to demo mode and empties vault",
+      "DB/WAL grep and sqlite check: fake API key absent from app database; vault holds only v1:iv:ciphertext",
+      "Debug-only broadcast injection feeds synthetic speech chunks through real pipeline with demo providers; debug receiver absent from release manifest"
+    ],
+    "realApiTests": [
+      "Groq /openai/v1/models with intentionally invalid API key returned 401 and was mapped to 'API Key 无效或已过期 (401)' in 6.3s (real HTTPS/network test)"
+    ],
+    "notVerified": [
+      "Valid API key end-to-end ASR + translation with any real provider",
+      "OPPO Find X8 Ultra / ColorOS 16 physical-device permissions, background survival, lock-screen behavior, AudioPlaybackCapture of real playing media",
+      "Microphone capture quality",
+      "30+ minute video, network interruption/recovery, real pause/resume race timing",
+      "Real provider compatibility beyond contract/unit tests for Deepgram/Azure/Google/Aliyun/Gemini/Anthropic/DeepSeek/etc.",
+      "Subtitle timing accuracy against real speech (tested with demo provider only)"
+    ]
+  },
+  "knownIssues": [
+    "lintVitalRelease very slow on this host (~12h); skip for local iteration",
+    "Non-ASCII project path breaks Gradle unit-test worker classpath; use ASCII copy for tests",
+    "Emulator cold start 8-15s due to software GPU/no snapshot",
+    "Compose UI strings are mostly hardcoded Chinese; only app_name localized in values-en",
+    "No real-time WebSocket ASR; chunked near-real-time HTTP only",
+    "MKV/MOV audio decoding depends on device platform decoders"
+  ],
+  "nextSteps": [
+    "Install dist APK on OPPO Find X8 Ultra with valid API keys (e.g., Groq + DeepSeek) and run real Japanese/English tests",
+    "Verify ColorOS 16 autostart/background/battery paths and capture from Bilibili/YouTube/browser; confirm opt-out/DRM silence guidance",
+    "Run 30-minute video, network interruption, pause/resume, and multi-task tests; fix any issues",
+    "Optional: disable release lintVital for local builds, migrate strings to resources for full i18n, add WebSocket streaming ASR and subtitle burn-in export",
+    "Replace debug signing config with private release keystore before distribution"
+  ]
+}

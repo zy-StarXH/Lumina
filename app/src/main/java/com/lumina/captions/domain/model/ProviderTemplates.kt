@@ -152,6 +152,17 @@ object ProviderTemplates {
             maxConcurrency = 4,
         ),
         ProviderTemplate(
+            title = "OpenCode Go",
+            subtitle = "claude-haiku-5-5 · 原生 Go 推理网关，一个 Key 调用多家模型，快速低延迟档",
+            kind = AiKind.TRANSLATION,
+            adapter = Adapters.OPENCODE_GO_CHAT,
+            baseUrl = "https://opencode.ai/inference/go/openai/v1",
+            model = "claude-haiku-5-5",
+            extra = mapOf(KEY_JSON_MODE to "true"),
+            timeoutSeconds = 90,
+            maxConcurrency = 4,
+        ),
+        ProviderTemplate(
             title = "OpenAI",
             subtitle = "gpt-6-luna · 低价快速档，通用字幕翻译",
             kind = AiKind.TRANSLATION,

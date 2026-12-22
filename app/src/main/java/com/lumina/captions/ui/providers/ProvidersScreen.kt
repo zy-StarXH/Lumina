@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -83,6 +81,7 @@ import com.lumina.captions.ui.components.GlassIconButton
 import com.lumina.captions.ui.components.GlassSelectField
 import com.lumina.captions.ui.components.GlassTextField
 import com.lumina.captions.ui.components.LuminaTopBar
+import com.lumina.captions.ui.components.SecondaryFillColor
 import com.lumina.captions.ui.components.SectionTitle
 import com.lumina.captions.ui.components.ToggleRow
 import com.lumina.captions.ui.theme.LocalLuminaExtra
@@ -100,7 +99,10 @@ fun ProvidersScreen(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val extra = LocalLuminaExtra.current
 
+    var selectedKind by remember { mutableStateOf(AiKind.ASR) }
+    var selectedId by remember { mutableStateOf<Long?>(null) }
     var editingConfig by remember { mutableStateOf<ProviderConfig?>(null) }
     var editingIsNew by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ProviderConfig?>(null) }
@@ -117,6 +119,15 @@ fun ProvidersScreen(
         .sortedWith(compareByDescending<ProviderConfig> { it.isActive }.thenByDescending { it.builtInDemo }.thenBy { it.id })
     val translationList = providers.filter { it.kind == AiKind.TRANSLATION }
         .sortedWith(compareByDescending<ProviderConfig> { it.isActive }.thenByDescending { it.builtInDemo }.thenBy { it.id })
+    val currentList = if (selectedKind == AiKind.ASR) asrList else translationList
+    val selected = currentList.firstOrNull { it.id == selectedId }
+        ?: currentList.firstOrNull { it.isActive }
+        ?: currentList.firstOrNull()
+
+    LaunchedEffect(selected?.id) {
+        val id = selected?.id
+        if (id != null && selectedId != id) selectedId = id
+    }
 
     val openNew: (AiKind) -> Unit = { kind ->
         viewModel.resetEditorState()
@@ -134,92 +145,125 @@ fun ProvidersScreen(
         )
     }
 
+    fun displayName(provider: ProviderConfig): String = when {
+        provider.isActive -> "${provider.name} · 使用中"
+        provider.builtInDemo -> "${provider.name} · 离线演示"
+        else -> provider.name
+    }
+
     Column(Modifier.fillMaxSize()) {
         LuminaTopBar(
             title = "AI 服务",
-            subtitle = "语音识别与翻译独立配置 · API Key 经 Android Keystore 加密",
+            subtitle = "语音识别与字幕翻译独立配置",
             onBack = onBack,
         )
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 36.dp),
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item(key = "intro") {
-                BannerMessage(
-                    text = "识别与翻译可自由组合：例如 Groq Whisper 识别日语 + DeepSeek 翻译中文。预设模板仅提供默认端点与模型，均可编辑；所有请求强制 HTTPS。",
-                    severity = BannerSeverity.Info,
-                )
-            }
-            item(key = "asr_header") {
-                SectionTitle(
-                    title = "语音识别 ASR",
-                    subtitle = "把音频转写为带时间戳的原文（${asrList.size} 个配置）",
-                    trailing = {
-                        GlassChip(
-                            text = "添加",
-                            icon = Icons.Rounded.Add,
-                            onClick = { openNew(AiKind.ASR) },
-                            accent = colors.primary,
-                            selected = true,
+            // Segmented switch: ASR / Translation
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SecondaryFillColor())
+                    .padding(3.dp),
+            ) {
+                AiKind.entries.forEach { kind ->
+                    val active = kind == selectedKind
+                    val shape = RoundedCornerShape(9.dp)
+                    val thumb = if (active) {
+                        if (extra.dark) Color(0xFF3A3A3C) else Color.White
+                    } else Color.Transparent
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(shape)
+                            .background(thumb)
+                            .then(
+                                if (active && !extra.dark) Modifier.border(0.8.dp, Color.Black.copy(alpha = 0.06f), shape)
+                                else Modifier
+                            )
+                            .clickable {
+                                if (!active) {
+                                    selectedKind = kind
+                                    selectedId = null
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = kind.labelZh,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) colors.onSurface else colors.onSurfaceVariant,
                         )
-                    },
-                )
+                    }
+                }
             }
-            items(asrList, key = { "asr_${it.id}" }) { provider ->
-                ProviderCard(
-                    provider = provider,
-                    testing = provider.id in testingIds,
-                    testResult = testResults[provider.id],
-                    onActivate = { viewModel.activate(provider) },
-                    onTest = { viewModel.testSavedProvider(provider) },
+
+            SectionTitle(
+                title = "选择${selectedKind.labelZh}服务",
+                subtitle = if (selectedKind == AiKind.ASR) "共 ${asrList.size} 个配置 · 用于实时与视频转写"
+                else "共 ${translationList.size} 个配置 · 用于字幕翻译",
+                trailing = {
+                    GlassChip(
+                        text = "添加",
+                        icon = Icons.Rounded.Add,
+                        onClick = { openNew(selectedKind) },
+                        selected = true,
+                    )
+                },
+            )
+
+            GlassSelectField(
+                label = "当前${selectedKind.labelZh}服务",
+                selectedText = selected?.let { displayName(it) } ?: "暂无配置",
+                options = currentList.map { displayName(it) },
+                onSelect = { index -> selectedId = currentList.getOrNull(index)?.id },
+                enabled = currentList.isNotEmpty(),
+            )
+
+            if (selected == null) {
+                GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                    Text(
+                        "还没有${selectedKind.labelZh}服务配置。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GlassButton(
+                        text = "添加${selectedKind.labelZh}服务",
+                        onClick = { openNew(selectedKind) },
+                        leadingIcon = Icons.Rounded.Add,
+                        style = GlassButtonStyle.Primary,
+                        height = 42.dp,
+                    )
+                }
+            } else {
+                ProviderDetailCard(
+                    provider = selected,
+                    testing = selected.id in testingIds,
+                    testResult = testResults[selected.id],
+                    onActivate = { viewModel.activate(selected) },
+                    onTest = { viewModel.testSavedProvider(selected) },
                     onEdit = {
                         viewModel.resetEditorState()
                         editingIsNew = false
-                        editingConfig = provider.copy()
+                        editingConfig = selected.copy()
                     },
-                    onDelete = { deleteTarget = provider },
+                    onDelete = { deleteTarget = selected },
                 )
             }
-            item(key = "translation_header") {
-                Spacer(Modifier.height(2.dp))
-                SectionTitle(
-                    title = "字幕翻译",
-                    subtitle = "结合上下文与术语表生成目标语言字幕（${translationList.size} 个配置）",
-                    trailing = {
-                        GlassChip(
-                            text = "添加",
-                            icon = Icons.Rounded.Add,
-                            onClick = { openNew(AiKind.TRANSLATION) },
-                            accent = colors.secondary,
-                            selected = true,
-                        )
-                    },
-                )
-            }
-            items(translationList, key = { "tr_${it.id}" }) { provider ->
-                ProviderCard(
-                    provider = provider,
-                    testing = provider.id in testingIds,
-                    testResult = testResults[provider.id],
-                    onActivate = { viewModel.activate(provider) },
-                    onTest = { viewModel.testSavedProvider(provider) },
-                    onEdit = {
-                        viewModel.resetEditorState()
-                        editingIsNew = false
-                        editingConfig = provider.copy()
-                    },
-                    onDelete = { deleteTarget = provider },
-                )
-            }
-            item(key = "footnote") {
-                BannerMessage(
-                    text = "「测试连接」会调用模型的列表接口（Azure 使用 0.2 秒静音样本）。用量与费用按各配置中填写的单价估算，实际账单以服务商为准；可在「设置 → 用量与费用」查看与设置消费上限。",
-                    severity = BannerSeverity.Info,
-                )
-            }
+
+            BannerMessage(
+                text = "识别与翻译可自由组合；一个 Key 可同时配置 ASR 与翻译。所有请求强制 HTTPS，API Key 仅由 Android Keystore 加密保存。",
+                severity = BannerSeverity.Info,
+            )
         }
     }
 
@@ -267,7 +311,7 @@ fun ProvidersScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProviderCard(
+private fun ProviderDetailCard(
     provider: ProviderConfig,
     testing: Boolean,
     testResult: ConnectionTestResult?,
@@ -278,22 +322,17 @@ private fun ProviderCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val extra = LocalLuminaExtra.current
-    val accent = if (provider.kind == AiKind.ASR) extra.info else colors.secondary
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        glowColor = if (provider.isActive) extra.success else accent,
+        shape = RoundedCornerShape(22.dp),
         contentPadding = PaddingValues(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(
-                        if (provider.builtInDemo) extra.warning.copy(alpha = 0.16f)
-                        else accent.copy(alpha = 0.16f)
-                    ),
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(SecondaryFillColor()),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -303,8 +342,8 @@ private fun ProviderCard(
                         else -> Icons.Rounded.Translate
                     },
                     contentDescription = null,
-                    tint = if (provider.builtInDemo) extra.warning else accent,
-                    modifier = Modifier.size(22.dp),
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(21.dp),
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -316,14 +355,14 @@ private fun ProviderCard(
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (provider.isActive) {
                         Spacer(Modifier.width(8.dp))
                         GlassChip(text = "使用中", selected = true, accent = extra.success, leadingDot = true)
                     }
                 }
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     Adapters.label(provider.adapter) + " · " + provider.model,
                     style = MaterialTheme.typography.labelSmall,
@@ -331,44 +370,23 @@ private fun ProviderCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (provider.builtInDemo) "离线演示 · 不发起网络请求 · 零费用"
-                    else provider.baseUrl.ifBlank { "未填写 Base URL" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant.copy(alpha = 0.86f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (provider.builtInDemo) Icons.Rounded.AutoAwesome else Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = if (provider.builtInDemo) extra.warning else if (provider.hasKey) extra.success else colors.error,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        when {
-                            provider.builtInDemo -> "内置词库（无需 Key）"
-                            provider.apiKey.isNotBlank() -> "API Key 已由 Keystore 加密保存"
-                            else -> "尚未填写 API Key · 启用前需要保存 Key"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (!provider.builtInDemo && provider.apiKey.isBlank()) colors.error else colors.onSurfaceVariant,
-                    )
-                }
-                if (provider.backupProviderId != null) {
-                    val backupName = provider.backupProviderId
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "已配置备用服务（ID $backupName）：主服务重试失败后自动切换",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
             }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        DetailRow("接口地址", if (provider.builtInDemo) "本地离线演示 · 不发起网络请求" else provider.baseUrl.ifBlank { "未填写 Base URL" })
+        DetailRow("模型", provider.model.ifBlank { "—" })
+        DetailRow(
+            "密钥状态",
+            when {
+                provider.builtInDemo -> "内置词库，无需 API Key"
+                provider.apiKey.isNotBlank() -> "已由 Keystore 加密保存"
+                else -> "尚未填写 API Key"
+            },
+            valueColor = if (!provider.builtInDemo && provider.apiKey.isBlank()) colors.error else colors.onSurface,
+        )
+        if (provider.backupProviderId != null) {
+            DetailRow("备用服务", "主服务重试失败后自动切换（ID ${provider.backupProviderId}）")
         }
 
         testResult?.let { result ->
@@ -376,9 +394,9 @@ private fun ProviderCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background((if (result.ok) extra.success else colors.error).copy(alpha = 0.10f))
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SecondaryFillColor())
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -400,7 +418,7 @@ private fun ProviderCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -410,19 +428,19 @@ private fun ProviderCard(
                     text = "启用",
                     onClick = onActivate,
                     leadingIcon = Icons.Rounded.CheckCircle,
-                    style = GlassButtonStyle.Tonal,
+                    style = GlassButtonStyle.Primary,
                     height = 38.dp,
                 )
             }
-            GlassButton(
-                text = "测试",
-                onClick = onTest,
-                leadingIcon = Icons.Rounded.NetworkCheck,
-                style = GlassButtonStyle.Secondary,
-                loading = testing,
-                height = 38.dp,
-            )
             if (!provider.builtInDemo) {
+                GlassButton(
+                    text = "测试连接",
+                    onClick = onTest,
+                    leadingIcon = Icons.Rounded.NetworkCheck,
+                    style = GlassButtonStyle.Secondary,
+                    loading = testing,
+                    height = 38.dp,
+                )
                 GlassButton(
                     text = "编辑",
                     onClick = onEdit,
@@ -439,6 +457,30 @@ private fun ProviderCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.width(72.dp),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            color = valueColor,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -467,7 +509,7 @@ private fun ProviderEditorDialog(
             Adapters.ALIYUN_QWEN_ASR,
         )
     } else {
-        listOf(Adapters.OPENAI_CHAT, Adapters.GEMINI_CHAT, Adapters.ANTHROPIC_CHAT)
+        listOf(Adapters.OPENAI_CHAT, Adapters.OPENCODE_GO_CHAT, Adapters.GEMINI_CHAT, Adapters.ANTHROPIC_CHAT)
     }
 
     var selectedTemplateTitle by remember(initial) {
@@ -578,7 +620,7 @@ private fun ProviderEditorDialog(
             nowExtras[ProviderTemplates.KEY_MINIMAL_FIELDS] =
                 (extras[ProviderTemplates.KEY_MINIMAL_FIELDS]?.toBooleanStrictOrNull() ?: false).toString()
         }
-        if (adapter == Adapters.OPENAI_CHAT) {
+        if (adapter == Adapters.OPENAI_CHAT || adapter == Adapters.OPENCODE_GO_CHAT) {
             nowExtras[ProviderTemplates.KEY_JSON_MODE] =
                 (extras[ProviderTemplates.KEY_JSON_MODE]?.toBooleanStrictOrNull() ?: true).toString()
             val maxTokens = maxTokensText.trim().toIntOrNull()
@@ -702,6 +744,7 @@ private fun ProviderEditorDialog(
                     Adapters.DEEPSEEK_ASR -> "默认 https://api.deepseek.com（也可填 .../v1，适配器会自动拼接 /tools/asr）"
                     Adapters.GOOGLE_V1_ASR -> "默认 https://speech.googleapis.com"
                     Adapters.ANTHROPIC_CHAT -> "默认 https://api.anthropic.com"
+                    Adapters.OPENCODE_GO_CHAT -> "默认 https://opencode.ai/inference/go/openai/v1（填 .../inference/go 也会自动补全）"
                     Adapters.GEMINI_CHAT -> "默认 https://generativelanguage.googleapis.com"
                     else -> "必须为 https:// 开头；OpenAI 兼容服务通常以 /v1 结尾"
                 },
@@ -901,7 +944,7 @@ private fun ProviderEditorDialog(
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    if (kind == AiKind.TRANSLATION && adapter == Adapters.OPENAI_CHAT) {
+                    if (kind == AiKind.TRANSLATION && (adapter == Adapters.OPENAI_CHAT || adapter == Adapters.OPENCODE_GO_CHAT)) {
                         val jsonMode = extras[ProviderTemplates.KEY_JSON_MODE]?.toBooleanStrictOrNull() ?: true
                         val tokenParam = extras[ProviderTemplates.KEY_MAX_TOKENS_PARAM] ?: "max_tokens"
                         ToggleRow(
@@ -931,6 +974,13 @@ private fun ProviderEditorDialog(
                                 modifier = Modifier.weight(1.25f),
                             )
                         }
+                    }
+                    if (kind == AiKind.TRANSLATION && adapter == Adapters.OPENCODE_GO_CHAT) {
+                        Text(
+                            "OpenCode Go：原生 OpenAI 兼容推理网关，Base URL 默认 https://opencode.ai/inference/go/openai/v1，使用 oc_sk_… Key。适配器自动附加 User-Agent 与 x-opencode-session（可在自定义请求头覆盖），支持 /models、JSON Object 输出与 400 自动回退。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
                     }
                     if (kind == AiKind.TRANSLATION && adapter == Adapters.ANTHROPIC_CHAT) {
                         val version = extras[ProviderTemplates.KEY_ANTHROPIC_VERSION] ?: AnthropicTranslator.ANTHROPIC_VERSION

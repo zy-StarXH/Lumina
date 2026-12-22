@@ -1,8 +1,8 @@
-# 用户指南 & API 配置教程 — Lumina 字幕 v1.0.1
+# 用户指南 & API 配置教程 — Lumina 字幕 v1.1.0
 
 ## 1. 安装
 
-- 交付 APK：`dist/lumina-captions-v1.0.1.apk`（约 16 MB，Android 8.0+，目标 Android 16 / ColorOS 16）。
+- 交付 APK：`dist/lumina-captions-v1.1.0.apk`（15.97 MB，Android 8.0+，目标 Android 16 / ColorOS 16；极简黑白界面）。
 - 当前交付包使用本地调试证书签名，适合直接安装体验；如需上架或长期分发，请用你自己的 release keystore 重新签名构建。
 - 安装时系统可能提示“未知来源应用”，按提示允许即可（不同 ColorOS 版本路径略有差异）。
 
@@ -40,20 +40,20 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 ## 3. 离线演示模式 vs 真实 AI 服务
 
 - 首次安装默认启用两条**离线演示模式**服务（ASR + 翻译）：使用内置日中/英中示例词库，**不发起任何网络请求、零费用**，用于无 Key 体验完整流程。界面在首页、实时页、视频页、服务卡均明确标注“演示模式/离线演示”。
-- 接入真实 AI：打开「AI 服务」→ 编辑预设模板或点「添加」→ 填入 API Key →「测试连接」→「保存并启用」。语音识别与翻译彼此独立：可以先激活真实 ASR（如 Groq），翻译仍用演示；或两者都用真实。
+- 接入真实 AI：打开「AI 服务」→ 顶部分段控件选择「语音识别」或「翻译」→ 在「当前…服务」下拉栏直接选择已有配置（或点「添加」）→ 在详情卡点「编辑」或「启用」→ 填入 API Key →「测试连接」→「保存并启用」。v1.1.0 起配置页不再需要长距离滚动，ASR 与翻译彼此独立。
 - 演示模式不产生费用，也不受「每月消费上限」限制。
 
 ---
 
 ## 4. AI 服务配置教程
 
-入口：首页右上角 ✨ 或 「AI 服务 → 管理」。
+入口：首页右上角 ✨ 或 「AI 服务 → 管理」。页面顶部为「语音识别 / 翻译」分段控件，下方为「当前…服务」下拉栏 + 选中配置详情卡（接口地址、模型、密钥状态、启用/测试/编辑/删除）；点击「添加」创建新配置，点击下拉栏快速切换任一配置。
 
-### 4.1 通用步骤（以 DeepSeek ASR + DeepSeek 翻译为例，已真实 API 实测）
+### 4.1 通用步骤（以 DeepSeek ASR + OpenCode Go / DeepSeek 翻译为例，均已真实 API 实测）
 
-> DeepSeek 的语音识别不是 OpenAI 风格的 `/audio/transcriptions`，而是独立接口 **`POST https://api.deepseek.com/v1/tools/asr`**。Lumina v1.0.1 已内置 `deepseek_asr` 适配器与「DeepSeek ASR」模板，并用真实 Key 完成英文语音识别 + 翻译端到端验证。
+> DeepSeek 的语音识别不是 OpenAI 风格的 `/audio/transcriptions`，而是独立接口 **`POST https://api.deepseek.com/v1/tools/asr`**。Lumina 已内置 `deepseek_asr` 适配器与「DeepSeek ASR」模板，并用真实 Key 完成英文语音识别 + 翻译端到端验证。OpenCode Go 翻译原生适配器与模板于 v1.1.0 新增（详见 4.6）。
 
-1. 进入「AI 服务」，在「语音识别 ASR」分区找到 **DeepSeek ASR** 卡片 → 点「编辑」。
+1. 进入「AI 服务」，保持顶部「语音识别」分段 → 打开「当前语音识别服务」下拉栏选择 **DeepSeek ASR** → 在详情卡点「编辑」。
 2. 在编辑对话框中：
    - **配置名称**：自定义（如“DeepSeek ASR”）。
    - **适配器协议**：`DeepSeek 语音识别 (/v1/tools/asr)`。
@@ -62,10 +62,10 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
    - **API Key**：粘贴 DeepSeek 控制台生成的 Key，右侧眼睛可临时显示。
    - 点「测试连接」→ 适配器发送 0.2 秒静音 WAV 验证 Key 与 ASR 路由，成功提示“连接成功（已通过 0.2 秒静音样本验证 DeepSeek ASR 鉴权与接口）”。
    - 点「保存并启用」→ 卡片变为“使用中”，首页“识别”一行更新。
-3. 在「字幕翻译」分区编辑 **DeepSeek**：
-   - Base URL `https://api.deepseek.com`，模型 `deepseek-flash`（或 `deepseek-v4-pro` 等，以账号可用为准）；JSON 模式保持开启。
-   - 粘贴同一 DeepSeek API Key →「测试连接」（调用 `/models` 返回可用模型）→「保存并启用」。
-4. 回到首页确认识别/翻译名称已更新且不再显示“演示模式”；开始实时或视频任务前可先在「AI 服务」为两者分别设置**备用服务**（编辑 → 高级设置 → 备用服务）。如识别使用其他服务（例如 Groq Whisper：编辑 Groq 卡片，Base URL `https://api.groq.com/openai/v1`，模型 `whisper-large-v3-turbo`，测试后保存并启用），翻译仍可独立使用 DeepSeek。
+3. 切换到顶部「翻译」分段，在下拉栏选择 **DeepSeek** 或 **OpenCode Go** → 点「编辑」：
+   - **DeepSeek**：Base URL `https://api.deepseek.com`，模型 `deepseek-flash`（或 `deepseek-v4-pro` 等）；JSON 模式保持开启；粘贴同一 DeepSeek API Key →「测试连接」→「保存并启用」。
+   - **OpenCode Go**：Base URL 保持 `https://opencode.ai/inference/go/openai/v1`，模型默认 `claude-haiku-5-5`；填入 `oc_sk_…` Key →「测试连接」（应提示可用模型 40 个）→「保存并启用」。
+4. 回到首页确认识别/翻译名称已更新且不再显示“演示模式”；开始实时或视频任务前可先在详情卡点「编辑」→ 高级设置 → 备用服务，为两者分别设置**备用服务**。如识别使用其他服务（例如 Groq Whisper：Base URL `https://api.groq.com/openai/v1`，模型 `whisper-large-v3-turbo`），翻译仍可独立使用 OpenCode Go / DeepSeek。
 
 ### 4.2 预设 ASR 模板
 
@@ -86,6 +86,7 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 
 | 模板 | 适配器 | Base URL | 默认模型 | JSON 模式/备注 |
 |---|---|---|---|---|
+| **OpenCode Go** | OpenCode Go 网关 | `https://opencode.ai/inference/go/openai/v1` | `claude-haiku-5-5` | **v1.1.0 新增并实测**；自动附加 `User-Agent: Lumina-Captions/1.1` 与 `x-opencode-session`；`jsonMode=true` + 400 回退；也可选列表中的 `gpt-6-luna`、`glm-5.3-flash` 等 40 个模型；Base URL 填 `.../inference/go` 会自动补全 |
 | DeepSeek | OpenAI 兼容 | `https://api.deepseek.com` | `deepseek-flash` | `jsonMode=true`；`max_tokens`；也支持 `deepseek-v4-pro` 等 |
 | OpenAI | OpenAI 兼容 | `https://api.openai.com/v1` | `gpt-6-luna` | `jsonMode=true`；`max_completion_tokens`；可替换为账号可用模型 |
 | Google Gemini | Gemini 原生 | `https://generativelanguage.googleapis.com` | `gemini-3.5-flash-lite` | 原生 `generateContent` + `responseJsonSchema`；`systemInstruction` |
@@ -98,6 +99,13 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 | 自定义翻译 | OpenAI 兼容 | 自填 | 自填 | 任意兼容 `/chat/completions` 服务 |
 
 > **重要**：以上模型名/端点为 2026-12-21/22 官方文档核对结果，服务商迭代很快。所有字段均可编辑；若测试或调用报 404/模型不存在，请先在服务商控制台确认模型 ID，再用编辑对话框里的「获取模型列表」选择可用模型。详见 `docs/api_providers.md`。
+
+### 4.3.1 OpenCode Go 快速配置（v1.1.0）
+
+1. 「AI 服务」→ 顶部分段选「翻译」→ 下拉栏选「OpenCode Go」→ 详情卡点「编辑」（或点「添加」→ 模板选「OpenCode Go」）。
+2. 保持适配器协议 `OpenCode Go 网关`、Base URL `https://opencode.ai/inference/go/openai/v1`、模型 `claude-haiku-5-5`。
+3. 粘贴 OpenCode Go Key（`oc_sk_…`）→「测试连接」确认返回 40 个模型 →「保存并启用」。
+4. 高级设置中可改模型（例如 `gpt-6-luna`、`glm-5.3-flash`、`deepseek-v4.1-flash`）、JSON 模式、`max_tokens`/`max_completion_tokens`、自定义请求头（可覆盖默认 `User-Agent` / `x-opencode-session`）。若服务拒绝 `response_format`，适配器会自动回退。
 
 ### 4.4 高级设置说明
 
@@ -118,7 +126,7 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 
 ### 4.5 测试连接与模型列表
 
-- **测试连接**：ASR/翻译的 OpenAI 兼容服务调用 `GET {baseUrl}/models`；Gemini 调用 `/v1beta/models`；Anthropic 调用 `/v1/models`；Deepgram 调用 `/v1/projects`；Azure 与 DeepSeek ASR 发送 0.2 s 静音样本到各自 ASR 接口；阿里云调用 `/models`。缺少 Key 时会直接提示。
+- **测试连接**：OpenCode Go 与 OpenAI 兼容服务调用 `GET {baseUrl}/models`（OpenCode Go 要求 Base URL 已规范化，默认 `/inference/go/openai/v1/models`）；Gemini 调用 `/v1beta/models`；Anthropic 调用 `/v1/models`；Deepgram 调用 `/v1/projects`；Azure 与 DeepSeek ASR 发送 0.2 s 静音样本到各自 ASR 接口；阿里云调用 `/models`。缺少 Key 时会直接提示。
 - **获取模型列表**（编辑对话框）：需先填 Base URL 与 API Key；返回列表可点选填充模型 ID；若服务未提供 `/models` 会显示错误，请手动填写模型 ID。
 - **常见提示**：
   - `API Key 无效或已过期 (401)` → 检查 Key 是否复制完整、是否选错区域（如百炼/硅基流动国际站）。
@@ -238,12 +246,13 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 
 **已知问题**
 1. 未在 ColorOS 16 真机验证内部音频采集、后台保活与延迟；模拟器 `-no-audio` 下只能验证静音诊断。
-2. 已用真实 DeepSeek Key 验证 **DeepSeek ASR（英文 12.8 s 语音）+ DeepSeek 翻译（`deepseek-flash`）** 的适配器与 App 后台任务链路；但日语/中文真实语音、实时音频直播链路、计费核对与其他服务商（Groq/OpenAI/Deepgram/Azure/Google/阿里云/Gemini/Claude/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow）尚未用有效 Key 实测。模型名与接口可能随服务商更新，请以模板/模型列表为准。
+2. 已用真实 Key 验证 **DeepSeek ASR（英文 12.8 s 语音）+ DeepSeek 翻译（`deepseek-flash`）** 与 **OpenCode Go 翻译（`claude-haiku-5-5`，40 个模型可选，含术语表）** 的适配器与 App 后台任务链路；但日语/中文真实语音、实时音频直播链路、计费核对与其他服务商（Groq/OpenAI/Deepgram/Azure/Google/阿里云/Gemini/Claude/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow）尚未用有效 Key 实测。模型名与接口可能随服务商更新，请以模板/模型列表为准。
 3. release 交付 APK 使用 debug keystore 签名；上架前请替换。
 4. UI 文案主要硬编码中文，`values-en` 仅覆盖应用名；完整英文界面为后续项。
 5. 实时识别采用分片 HTTP（非 WebSocket 流式）；延迟受服务商/网络影响，目标 1–3 s 需实测，不作保证。
 6. MKV/MOV 等格式的音频解码依赖设备系统解码器；不支持时给出明确错误。
-7. v1.0.0 构建时 `lintVitalRelease` 在本机耗时极长（约 12 小时）；v1.0.1 已在 `app/build.gradle.kts` 将 `checkReleaseBuilds=false` 以使本地 release 构建约 1–2 分钟完成，lint 建议在 CI 单独执行。
+7. v1.0.0 构建时 `lintVitalRelease` 在本机耗时极长（约 12 小时）；v1.0.1 起已在 `app/build.gradle.kts` 将 `checkReleaseBuilds=false` 以使本地 release 构建约 1–2 分钟完成，lint 建议在 CI 单独执行。
+8. 端侧 ASR（SenseVoice/Whisper/sherpa-onnx）目前仅完成调研，见 `docs/on_device_asr.md`；尚未在 App 内提供离线模型下载/识别。
 8. 实时悬浮窗宽度缩放/锁定/点击穿透已实现，但尚未逐项在真机手势下验证；点击穿透时按系统要求整体透明度限制在 80%。
 
 **后续计划**

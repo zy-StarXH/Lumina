@@ -2,13 +2,40 @@
 
 All notable changes to Lumina 字幕 are documented here. Format follows Keep a Changelog; versions use SemVer.
 
+## [1.1.0] — 2026-12-23
+
+### Added
+- **OpenCode Go 翻译适配器（`opencode_go_chat`）**：原生支持 OpenCode Go 推理网关 `https://opencode.ai/inference/go/openai/v1`（OpenAI 兼容 `/chat/completions`、`/models`）；自动规范化 `.../inference/go`、`.../inference/go/openai`、`.../openai/v1` 等 Base URL；默认附加 `User-Agent: Lumina-Captions/1.1` 与稳定 `x-opencode-session: lumina-captions-translation`（可被自定义请求头覆盖）；默认启用 JSON Object 输出并复用 OpenAI 兼容的 400 自动降级链路。新增「OpenCode Go」翻译模板（默认 `claude-haiku-5-5`）。
+- **`OpenCodeGoTest`**（8 项单元测试）：Base URL 规范化、原生请求头与响应解析、用户自定义头覆盖、JSON 模式 400 回退、`/models` 与连接测试、缺少 Key 本地拒绝、401 错误分类。
+- **AI 服务页重构**：顶部分段控件切换「语音识别 / 翻译」，供应商下拉栏直接选择配置，下方展示选中配置的详情卡与操作（启用 / 测试 / 编辑 / 删除）；消除长列表滚动。保留原有编辑对话框、模板、高级配置与备用服务。
+- **端侧 ASR 调研文档** `docs/on_device_asr.md`：对比 SenseVoiceSmall、Whisper、X-ASR、Moonshine、多语 Zipformer、Vosk、Dolphin、Qwen3-ASR 等；推荐 `sherpa-onnx 2.0.4 + SenseVoiceSmall int8 (2024-07-17)` 作为可下载离线 Provider，包含延迟预算、AAR/模型体积、许可与 `RealtimePipeline` 改造建议（本版本未集成运行时/模型）。
+- v1.1.0 新增 13 张极简黑白界面截图（首页、AI 服务分段/下拉、OpenCode Go、视频、设置、实时、悬浮窗、真实验证结果）。
+
+### Changed
+- **UI 全面改为极简黑白 Apple 风格**：深色纯黑 `#000000` / 浅色纯白 `#FFFFFF`；卡片与输入等中性分组灰；移除全部渐变、光晕、光带、Hero 光球、渐变文字、玻璃高光与霓虹色；单一系统蓝（深 `#0A84FF` / 浅 `#007AFF`）仅用于链接和选中强调；成功/警告/错误仅作语义色。重写主题、组件、首页、底部导航与悬浮窗绘制，更新启动页/自适应图标为纯黑底白色字幕线条，更新过时“液态玻璃”文案。
+- 悬浮窗主题标签改为「黑色 / 白色 / 透明 / 深灰」，`OverlayConfig.accentHex` 默认改为 `#FFFFFF`；旧配置仍兼容（调色板忽略旧霓虹色值）。
+- 版本号 `1.0.1 (2)` → `1.1.0 (3)`；设置关于页同步更新。
+
+### Verified
+- **离线 JVM 单测**：**81 / 81 通过**（新增 `OpenCodeGoTest` 8 项；在 ASCII 路径副本运行）。
+- **OpenCode Go 临时 live 测试（1/1，Key 仅走 `OPENCODE_API_KEY` 环境变量，不提交）**：`/models` 返回 40 个模型；`testConnection` 362 ms；`claude-haiku-5-5` 翻译 2 句英文（含上下文/术语表 `Lumina→流光字幕`）1,062 ms，usage 541/80 tokens。
+- **模拟器 release APK 内验证**：配置 OpenCode Go → 测试连接（40 个模型）→ 保存并启用 → 导入 12.8 s WAV，演示 ASR + OpenCode Go 翻译后台任务完成并生成 2 条中文字幕；实时字幕授权、前台服务、黑白悬浮窗附着/拖动与静音诊断通过。验证后已强制停止并 `pm clear com.lumina.captions` 清除加密 Key 与测试数据。
+- **构建**：release APK 15,967,070 bytes（`dist/lumina-captions-v1.1.0.apk`），v2 签名验证通过，`DebugInjectReceiver` 不在 release DEX 中；SHA-256 `d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129`。
+
+### Not included / Not verified
+- 端侧 ASR 仅调研，未集成 `sherpa-onnx`/SenseVoice（需决定独立 offline flavor 或 dynamic feature，以及 SenseVoice 许可确认）。
+- 未进行实时字幕本地/真实音频延迟实测；MP3 等旧限制与真机 ColorOS 测试项同 1.0.1。
+
+### Security note
+- 验证用 OpenCode Go Key 与 DeepSeek Key 均仅通过环境变量/应用内 Android Keystore 使用，未写入源码、文档、日志或 APK；验证后已清除模拟器应用数据。**在对话中公开过的 Key 建议尽快轮换。**
+
 ## [1.0.1] — 2026-12-22
 
 ### Added
 - **DeepSeek ASR 适配器（`deepseek_asr`）**：接入官方独立接口 `POST https://api.deepseek.com/v1/tools/asr`（multipart 仅 `file`；16-bit PCM WAV / Ogg Opus；≤8 MiB、≤120 秒；自动检测语言但不返回语言标签；无时间戳、非流式；返回 `{request_id, text, duration_ms}`）。Base URL 支持 `https://api.deepseek.com`、`.../v1` 或完整路径并自动规范化；发送前校验 120 秒/8 MiB 限制；静音/空文本返回空段；`testConnection` 使用 0.2 秒静音 WAV 探针；`listModels` 不适用（编辑界面隐藏获取模型按钮）。
 - **「DeepSeek ASR」Provider 模板**（ASR 配置数 9 → 10，含离线演示），使用真实 Key 测试连接、保存并启用后可参与实时/视频任务。
 - **`DeepSeekAsrTest`**（10 项单元测试）：URL 规范化、仅 `file` multipart 校验、响应解析/空文本/时长回退、超 120 秒与超 8 MiB 本地拒绝、静音探针与 401、429 限流 Retry-After、非 JSON 响应。
-- 新增验证截图：`screenshots/23_deepseek_asr_real_editor.png`、`23b_providers_asr_active.png`、`23c_providers_translation_active.png`。
+- 新增 v1.0.1 验证截图（`23_deepseek_asr_real_editor.png`、`23b_providers_asr_active.png`、`23c_providers_translation_active.png`；v1.1.0 改版时已由极简黑白截图替换，原图保留在 git 历史）。
 
 ### Changed
 - 版本号 `1.0.0 (1)` → `1.0.1 (2)`；设置关于页同步更新。

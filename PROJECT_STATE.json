@@ -1,9 +1,9 @@
 {
   "project": "Lumina 字幕 (Lumina Captions)",
-  "versionName": "1.0.1",
-  "versionCode": 2,
-  "updatedAt": "2026-12-22",
-  "phase": "Phase 5 partial — v1.0.1 adds DeepSeek ASR and completes real DeepSeek ASR + translation validation (live tests + in-app emulator end-to-end); real-device ColorOS and other providers still pending",
+  "versionName": "1.1.0",
+  "versionCode": 3,
+  "updatedAt": "2026-12-23",
+  "phase": "Phase 5 partial — v1.1.0 delivers minimal black/white Apple-like UI, dropdown-based ASR/translation provider switcher, native OpenCode Go translation (live + in-app verified), and on-device ASR research document; local ASR integration and real-device ColorOS validation remain pending",
   "app": {
     "applicationId": "com.lumina.captions",
     "debugApplicationId": "com.lumina.captions.debug",
@@ -11,7 +11,7 @@
     "targetSdk": 36,
     "compileSdk": "36.1",
     "language": "Kotlin",
-    "ui": "Jetpack Compose + Material 3 + custom Liquid Glass",
+    "ui": "Jetpack Compose + Material 3 + minimal black/white Apple-inspired design",
     "architecture": "Single app module with Clean Architecture packages (ui/domain/data/provider/audio/realtime/overlay/video) + MVVM",
     "di": "Manual AppContainer (no Hilt)"
   },
@@ -22,16 +22,17 @@
     "agp": "8.13.2",
     "kotlin": "2.1.21",
     "ksp": "2.1.21-2.0.1",
-    "emulatorAvd": "oppo_find_x8_ultra (emulator-5554, image android-37.2/google_apis_ps16k/x86_64, headless swiftshader, no-audio, portrait via user_rotation=1)",
+    "emulatorAvd": "oppo_find_x8_ultra (emulator-5554, image android-37.2/google_apis_ps16k/x86_64, headless swiftshader, no-audio, portrait via user_rotation=1; physical screenshot 1440x3168)",
     "physicalDeviceConnected": false,
     "realApiKeysAvailable": false
   },
   "deliverables": {
-    "apk": "dist/lumina-captions-v1.0.1.apk",
-    "apkSizeBytes": 15984242,
-    "apkSha256": "d9187f4ef8efbf81ab846198fe772aecdf8aa93e2147c8101c3e229a69a26bbe",
+    "apk": "dist/lumina-captions-v1.1.0.apk",
+    "apkSizeBytes": 15967070,
+    "apkSha256": "d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129",
     "apkSigning": "APK Signature Scheme v2, debug keystore (local deliverable; replace for store release)",
-    "screenshots": "screenshots/ (27 curated PNGs, 1440x3168 portrait downscaled to 1080x2376; 23/23b/23c = real DeepSeek validation)",
+    "previousApk": "dist/lumina-captions-v1.0.1.apk",
+    "screenshots": "screenshots/ (13 curated v1.1.0 monochrome PNGs; 09/10 = real OpenCode Go validation)",
     "exportedSrtSample": "testdata/exported-sample-30s.zh.srt",
     "docs": [
       "AGENTS.md",
@@ -42,6 +43,7 @@
       "docs/architecture.md",
       "docs/api_providers.md",
       "docs/ui_design.md",
+      "docs/on_device_asr.md",
       "docs/coloros_compatibility.md",
       "docs/testing_report.md",
       "docs/user_guide.md"
@@ -56,7 +58,7 @@
       "Context-aware translation (last 5 lines), glossary, custom prompt",
       "Foreground service + ongoing notification with pause/resume/stop",
       "8.5s silence diagnostic with honest opt-out/DRM guidance",
-      "Overlay glass capsule: drag, width resize, font/opacity/lines/theme, lock, click-through, floating ball, pause/resume, mode cycle, safe-area/rotation handling"
+      "Minimal monochrome overlay capsule: drag, width resize, font/opacity/lines/theme (black/white/clear/dark gray), lock, click-through, floating ball, pause/resume, mode cycle, safe-area/rotation handling"
     ],
     "video": [
       "SAF picker and ACTION_SEND share import",
@@ -69,8 +71,8 @@
     ],
     "providers": {
       "asrAdapters": [
-        "deepseek_asr (POST https://api.deepseek.com/v1/tools/asr; multipart file only; 16-bit PCM WAV/Ogg Opus; <=8 MiB & <=120 s; auto language detection without language tag; no timestamps -> chunk-aligned; live-verified)",
         "openai_asr (OpenAI/Groq/SiliconFlow/Custom)",
+        "deepseek_asr (POST https://api.deepseek.com/v1/tools/asr; multipart file only; 16-bit PCM WAV/Ogg Opus; <=8 MiB & <=120 s; auto language detection without language tag; no timestamps -> chunk-aligned; live-verified)",
         "deepgram_asr",
         "azure_fast_asr",
         "google_v1_asr",
@@ -78,11 +80,13 @@
         "mock_asr"
       ],
       "translationAdapters": [
+        "opencode_go_chat (https://opencode.ai/inference/go/openai/v1; OpenAI-compatible gateway; User-Agent Lumina-Captions/1.1 + x-opencode-session default headers; default template claude-haiku-5-5; live + in-app verified)",
         "openai_chat (DeepSeek/OpenAI/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow/Custom)",
         "gemini_chat",
         "anthropic_chat",
         "mock_translation"
       ],
+      "ui": "Segmented ASR/Translation switch + provider dropdown + selected detail card; add/edit dialog retains templates and advanced options",
       "gateway": [
         "monthly spending cap",
         "retry/backoff with Retry-After",
@@ -91,13 +95,24 @@
         "usage and estimated cost accounting"
       ],
       "secrets": "Android Keystore AES-256-GCM, ciphertext in private SharedPreferences (v1:iv:ciphertext), excluded from backups"
+    },
+    "onDeviceAsrResearch": {
+      "status": "research only; not implemented in v1.1.0",
+      "document": "docs/on_device_asr.md",
+      "recommendedPhaseA": "sherpa-onnx 2.0.4 + SenseVoiceSmall int8 (2024-07-17) as downloadable offline AsrProvider",
+      "constraints": [
+        "sherpa-onnx official AAR 58.1 MB full ABI; arm64-only compressed .so ~13.9 MB; needs offline flavor or dynamic feature to keep ~16 MB base APK",
+        "SenseVoice int8 model archive 163 MB (extracted ~228 MB), downloaded at runtime not bundled",
+        "SenseVoice weights use FunASR custom model license 1.1 (attribution/model-name retention; legal review needed)",
+        "SenseVoice is non-streaming but has 60 ms token timestamps; keep VAD interim re-decode; publish local final source before async cloud translation"
+      ]
     }
   },
   "verification": {
     "unitTests": {
       "offline": {
-        "total": 73,
-        "passed": 73,
+        "total": 81,
+        "passed": 81,
         "failed": 0,
         "skipped": 0,
         "classes": {
@@ -106,74 +121,71 @@
           "DeepSeekAsrTest": 10,
           "ProviderParsingTest": 16,
           "TranslationParserTest": 13,
-          "ProviderHttpTest": 15
+          "ProviderHttpTest": 15,
+          "OpenCodeGoTest": 8
         }
       },
       "liveTemporary": {
-        "total": 4,
-        "passed": 4,
+        "total": 5,
+        "passed": 5,
         "failed": 0,
-        "note": "Temporary LiveDeepSeekApiTest run in ASCII-path copy with DEEPSEEK_API_KEY env var; test file and key not committed. Covers production DeepSeekAsrProvider probe/transcribe, OpenAiCompatibleTranslator listModels/translation, ASR->translation chain, multi-item glossary translation."
+        "note": "v1.1.0: 1 OpenCodeGoLiveTest (OPENCODE_API_KEY env; 40 models, testConnection 362 ms, claude-haiku-5-5 2-cue translation 1,062 ms, usage 541/80, glossary applied). v1.0.1: 4 DeepSeek live tests (DEEPSEEK_API_KEY env). Temporary test files and keys not committed."
       },
       "note": "Offline tests executed in an ASCII-path copy because Gradle test worker cannot load classes from the CJK workspace path; source unchanged."
     },
     "releaseBuild": {
       "status": "success",
       "output": "app/build/outputs/apk/release/app-release.apk",
-      "versionCode": 2,
-      "versionName": "1.0.1",
+      "versionCode": 3,
+      "versionName": "1.1.0",
+      "sizeBytes": 15967070,
+      "sha256": "d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129",
       "debugReceiverLeaked": false,
+      "realKeyLeaked": false,
       "signatureVerified": true,
-      "note": "v1.0.1 disables lintVitalRelease via lint { checkReleaseBuilds = false; abortOnError = false }; build ~1m47s; earlier 12h issue resolved."
+      "note": "release lint disabled via lint { checkReleaseBuilds = false; abortOnError = false }; build ~1m45s."
     },
     "emulatorVerified": [
-      "Release APK install (streamed) and cold launch",
-      "Navigation across home/realtime/video/providers/settings/permissions; light and dark themes rendered",
-      "MediaProjection consent dialog (Share entire screen) and RealtimeCaptionService foreground start with mediaProjection|microphone types",
-      "Overlay capsule appears, pauses/resumes in sync with UI, minimizes to ball, expands, drags, renders bilingual subtitle text (debug pipeline injection) and remains across apps (home launcher)",
-      "Silence detection warning after ~8.5s on no-audio emulator",
-      "Video 30s 1920x1080 MP4 imported through DocumentsUI: metadata+thumbnail, task queued, progress UI, completed, auto-resumed and completed after process restart due to fix verification",
-      "Editor: ExoPlayer preview, 3 cues, expand/edit, retranslate, retranscribe (AudioClipExtractor), export SRT saved via ACTION_CREATE_DOCUMENT and pulled; file verified",
-      "Providers: card list, edit dialog, missing-key test error, real Groq endpoint 401 error handling with timing, save with fake key encrypted in Keystore vault, restart decrypts key, activate switch, clear-all-keys returns to demo mode and empties vault",
-      "DB/WAL grep and sqlite check: fake API key absent from app database; vault holds only v1:iv:ciphertext",
-      "Debug-only broadcast injection feeds synthetic speech chunks through real pipeline with demo providers; debug receiver absent from release manifest",
-      "v1.0.1 release: added/edited DeepSeek ASR in-app, testConnection succeeded via 0.2s silent probe (807 ms), saved+activated; edited DeepSeek translation, testConnection via /models returned 2 models (516 ms), saved+activated",
-      "v1.0.1 release real end-to-end: imported 12.8 s English TTS WAV (409,646 bytes) via DocumentsUI, background task completed in ~6 s using real DeepSeek ASR + deepseek-flash translation; editor shows 1 cue 00:00.0-00:12.8 with accurate English transcript and natural Chinese translation (screenshots 23/23b/23c)",
-      "v1.0.1 cleanup: pm clear removed encrypted key and test data from emulator after validation"
+      "Release v1.1.0 install and cold launch; monochrome splash and home rendered",
+      "Providers page: segmented ASR/Translation switch, provider dropdown with full config list (10 ASR, 11 translation including OpenCode Go), selected detail card, demo hides test action",
+      "OpenCode Go in-app: edit template, type key, test connection returned 40 models (7,405 ms on slow emulator network), save & activate, key status encrypted in Keystore",
+      "Video: imported 12.8 s WAV (demo ASR + real OpenCode Go translation), background task completed with 2 Chinese cues translated by OpenCode Go (screenshots 09/10)",
+      "Realtime: RECORD_AUDIO/overlay/notification permissions, MediaProjection share-entire-screen consent, foreground service running, monochrome overlay attached and dragged, 8.5 s silence warning shown",
+      "Settings, video, realtime and providers pages rendered in monochrome dark theme",
+      "Cleanup: force-stopped app and pm clear com.lumina.captions after validation; removed pushed WAV from emulator; emulator shut down"
     ],
     "realApiTests": [
-      "DeepSeek GET /models with valid key: HTTP 200, models [deepseek-flash, deepseek-v4-pro]",
-      "DeepSeek POST /v1/tools/asr with 12.8 s English speech WAV: HTTP 200 in 1.45 s, exact transcript, duration_ms=12800",
-      "DeepSeek /v1/tools/asr with 0.2 s silence: HTTP 200, empty text, duration_ms=200 (used for connection probe)",
-      "Production DeepSeekAsrProvider live test: transcribe returned expected transcript; testConnection ok (~459 ms)",
-      "Production OpenAiCompatibleTranslator with deepseek-flash: translated transcript to fluent Chinese (usage in=325 out=158); 3-item ja->zh with glossary Lumina->流光字幕 succeeded (usage in=405 out=244)",
-      "Groq /openai/v1/models with intentionally invalid API key returned 401 and mapped to auth error (earlier v1.0.0 test)"
+      "OpenCode Go GET /inference/go/openai/v1/models with valid key: HTTP 200, 40 models including claude-haiku-5-5",
+      "OpenCode Go production adapter testConnection: ok, 362 ms",
+      "OpenCode Go production adapter translate claude-haiku-5-5: 2 cues en->zh with glossary Lumina->流光字幕, 1,062 ms, usage 541 in / 80 out, translations fluent and glossary applied",
+      "DeepSeek live tests (v1.0.1): ASR 12.8 s English WAV, deepseek-flash translation, glossary (records retained in CHANGELOG)",
+      "Groq /openai/v1/models with intentionally invalid API key returned 401 and mapped to auth error (v1.0.0)"
     ],
     "notVerified": [
-      "Realtime/live caption path with real DeepSeek ASR (live captured audio) and real end-to-end latency measurement",
-      "DeepSeek ASR on real Japanese/Chinese/noisy audio and >25 s chunks; error paths 413/503/504 live",
+      "On-device ASR integration and real-device RTF/PSS measurements (research only)",
+      "Realtime/live caption path with real captured media audio and real API latency",
+      "OPPO Find X8 Ultra / ColorOS 16 physical-device permissions, background survival, lock-screen behavior",
       "Other providers with valid keys: OpenAI/Groq ASR, Deepgram, Azure, Google, Aliyun, Gemini, Anthropic, Qwen, GLM, MiniMax, OpenRouter, SiliconFlow",
-      "OPPO Find X8 Ultra / ColorOS 16 physical-device permissions, background survival, lock-screen behavior, AudioPlaybackCapture of real playing media",
-      "Microphone capture quality",
+      "Real Japanese/Chinese speech accuracy beyond TTS/demo corpora",
       "30+ minute video, network interruption/recovery, real pause/resume race timing",
-      "Subtitle timing accuracy against real speech beyond WAV cue alignment by duration_ms"
+      "Microphone capture quality"
     ]
   },
   "knownIssues": [
     "Non-ASCII project path breaks Gradle unit-test worker classpath; use ASCII copy for tests",
-    "Emulator cold start 8-15s due to software GPU/no snapshot",
+    "Emulator cold start 8-15s due to software GPU/no snapshot; emulator network testConnection took ~7.4s vs 362 ms direct JVM",
     "Compose UI strings are mostly hardcoded Chinese; only app_name localized in values-en",
-    "No real-time WebSocket ASR; chunked near-real-time HTTP only; DeepSeek ASR is non-streaming and has no timestamps (timeline aligned per chunk)",
+    "No real-time WebSocket ASR; chunked near-real-time HTTP only; local SenseVoice integration pending",
     "MKV/MOV audio decoding depends on device platform decoders",
     "DeepSeek ASR limits: <=8 MiB and <=120 s per request, WAV 16-bit PCM or Ogg Opus only, max 50 in-progress requests (429)",
     "Release APK is signed with the debug keystore for local delivery; replace before store distribution"
   ],
   "nextSteps": [
-    "Rotate the DeepSeek API key that was shared in chat; configure the new key on the physical device",
-    "Install dist/lumina-captions-v1.0.1.apk on OPPO Find X8 Ultra, test real-time captions with real playing media and DeepSeek ASR/translation or Groq+DeepSeek, measure latency",
-    "Verify ColorOS 16 autostart/background/battery paths and opt-out/DRM silence handling",
-    "Validate DeepSeek ASR with real Japanese/Chinese speech and other providers with valid keys",
-    "Run 30-minute video, network interruption, pause/resume and multi-task tests; fix any issues",
-    "Optional: migrate strings to resources for full i18n, add WebSocket streaming ASR and subtitle burn-in export; replace debug signing config"
+    "Rotate OpenCode Go and DeepSeek API keys shared in chat; configure new keys on physical device",
+    "Decide on-android ASR Phase A: confirm SenseVoice FunASR license and offline flavor/dynamic feature packaging, then integrate sherpa-onnx 2.0.4 + LocalSenseVoiceProvider and change RealtimePipeline to publish local final source before async translation",
+    "Install dist/lumina-captions-v1.1.0.apk on OPPO Find X8 Ultra; verify ColorOS 16 permissions/background survival, real internal audio capture and live latency with OpenCode Go/DeepSeek",
+    "Validate other providers with valid keys and real Japanese/Chinese speech",
+    "Run 30-minute video, network interruption, pause/resume and multi-task tests",
+    "Optional: migrate strings to resources, add WebSocket/streaming ASR, subtitle burn-in export, replace debug signing config"
   ]
 }

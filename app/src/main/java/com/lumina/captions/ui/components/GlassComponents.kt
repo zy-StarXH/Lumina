@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +17,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -49,7 +46,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -59,8 +55,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -69,17 +63,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -89,7 +79,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -100,29 +89,37 @@ import com.lumina.captions.ui.theme.LocalHapticsEnabled
 import com.lumina.captions.ui.theme.LocalLuminaExtra
 import com.lumina.captions.ui.theme.LocalPowerSaver
 import com.lumina.captions.ui.theme.LocalReduceMotion
-import com.lumina.captions.ui.theme.LuminaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 // ---------------------------------------------------------------------------------------------
-// Glass surfaces & buttons
+// Surfaces & controls — minimal black/white Apple-style system
 // ---------------------------------------------------------------------------------------------
+
+@Composable
+fun GroupedSurfaceColor(): Color {
+    val dark = LocalLuminaExtra.current.dark
+    return if (dark) Color(0xFF141416) else Color(0xFFF5F5F7)
+}
+
+@Composable
+fun SecondaryFillColor(): Color {
+    val dark = LocalLuminaExtra.current.dark
+    return if (dark) Color(0xFF1C1C1E) else Color(0xFFEDEDF0)
+}
 
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(28.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(22.dp),
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     glowColor: Color = MaterialTheme.colorScheme.primary,
-    contentPadding: PaddingValues = PaddingValues(20.dp),
+    contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val extra = LocalLuminaExtra.current
@@ -133,76 +130,29 @@ fun GlassCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 650f),
-        label = "glassPress",
-    )
-    val glow by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(if (reduceMotion) 0 else 220),
-        label = "glassGlow",
+        targetValue = if (pressed && !reduceMotion) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 700f),
+        label = "cardPress",
     )
     val base = modifier
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
-        .shadow(
-            elevation = if (dark) 14.dp else 8.dp,
-            shape = shape,
-            clip = false,
-            ambientColor = Color.Black.copy(alpha = if (dark) 0.42f else 0.16f),
-            spotColor = glowColor.copy(alpha = if (dark) 0.28f else 0.20f),
-        )
         .clip(shape)
-        .background(
-            Brush.linearGradient(
-                colors = listOf(GlassBrushes.cardTop(dark), GlassBrushes.cardBottom(dark)),
-                start = Offset.Zero,
-                end = Offset.Infinite,
-            )
-        )
+        .background(GroupedSurfaceColor())
         .border(
-            width = 1.dp,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    GlassBrushes.borderStart(dark),
-                    GlassBrushes.borderEnd(dark),
-                    glowColor.copy(alpha = if (dark) 0.22f else 0.14f),
-                )
-            ),
+            width = 0.8.dp,
+            color = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
             shape = shape,
         )
-        .drawWithContent {
-            // Soft specular bloom near the top-left edge + a touch glow while pressed.
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (dark) 0.085f else 0.42f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.18f, -size.height * 0.05f),
-                    radius = size.maxDimension * 0.85f,
-                )
-            )
-            drawContent()
-            if (glow > 0f) {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glowColor.copy(alpha = 0.20f * glow), Color.Transparent),
-                        center = Offset(size.width * 0.25f, size.height * 0.15f),
-                        radius = size.maxDimension,
-                    )
-                )
-            }
-        }
     val interactionModifier = if (onClick != null) {
         Modifier.clickable(
             interactionSource = interaction,
-            indication = ripple(color = glowColor.copy(alpha = 0.32f)),
+            indication = ripple(color = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)),
             enabled = enabled,
         ) {
-            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         }
     } else Modifier
@@ -238,47 +188,42 @@ fun GlassButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.955f else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 700f),
-        label = "btnScale",
+        targetValue = if (pressed && !reduceMotion) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 700f),
+        label = "buttonPress",
     )
     val shape = RoundedCornerShape(50)
-    val gradient = Brush.linearGradient(
-        listOf(extra.gradientStart, extra.gradientMid, extra.gradientEnd)
-    )
     val contentColor: Color
-    val backgroundModifier: Modifier
+    val background: Color
     val borderColor: Color
     when (style) {
         GlassButtonStyle.Primary -> {
             contentColor = extra.onGradient
-            backgroundModifier = Modifier.background(gradient)
-            borderColor = Color.White.copy(alpha = 0.35f)
+            background = if (dark) Color.White else Color.Black
+            borderColor = Color.Transparent
         }
         GlassButtonStyle.Secondary -> {
             contentColor = colors.onSurface
-            backgroundModifier = Modifier.background(
-                if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.62f)
-            )
-            borderColor = Color.White.copy(alpha = if (dark) 0.30f else 0.9f)
+            background = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+            borderColor = Color.Transparent
         }
         GlassButtonStyle.Tonal -> {
-            contentColor = colors.primary
-            backgroundModifier = Modifier.background(colors.primary.copy(alpha = if (dark) 0.16f else 0.12f))
-            borderColor = colors.primary.copy(alpha = 0.42f)
+            contentColor = colors.onSurface
+            background = if (dark) Color(0xFF1C1C1E) else Color.White
+            borderColor = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)
         }
         GlassButtonStyle.Ghost -> {
             contentColor = colors.primary
-            backgroundModifier = Modifier
+            background = Color.Transparent
             borderColor = Color.Transparent
         }
         GlassButtonStyle.Danger -> {
             contentColor = colors.error
-            backgroundModifier = Modifier.background(colors.error.copy(alpha = if (dark) 0.15f else 0.10f))
-            borderColor = colors.error.copy(alpha = 0.38f)
+            background = colors.error.copy(alpha = if (dark) 0.14f else 0.10f)
+            borderColor = Color.Transparent
         }
     }
-    val alpha = if (enabled) 1f else 0.42f
+    val alpha = if (enabled) 1f else 0.38f
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -286,22 +231,19 @@ fun GlassButton(
                 scaleY = scale
                 this.alpha = alpha
             }
-            .shadow(
-                elevation = if (style == GlassButtonStyle.Primary && enabled) 12.dp else 0.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = extra.gradientMid.copy(alpha = 0.35f),
-                spotColor = extra.gradientEnd.copy(alpha = 0.38f),
-            )
             .clip(shape)
-            .then(backgroundModifier)
-            .border(1.dp, borderColor, shape)
+            .background(background)
+            .border(if (borderColor == Color.Transparent) 0.dp else 0.8.dp, borderColor, shape)
             .clickable(
                 interactionSource = interaction,
-                indication = ripple(color = if (style == GlassButtonStyle.Primary) Color.White.copy(alpha = 0.45f) else contentColor.copy(alpha = 0.28f)),
+                indication = ripple(color = if (style == GlassButtonStyle.Primary) {
+                    if (dark) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.16f)
+                } else {
+                    contentColor.copy(alpha = 0.14f)
+                }),
                 enabled = enabled && !loading,
             ) {
-                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
             .defaultMinSize(minHeight = height)
@@ -314,14 +256,14 @@ fun GlassButton(
         ) {
             if (loading) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                     strokeWidth = 2.dp,
                     color = contentColor,
                 )
-                Spacer(Modifier.width(10.dp))
-            } else if (leadingIcon != null) {
-                Icon(leadingIcon, contentDescription = null, tint = contentColor, modifier = Modifier.size(19.dp))
                 Spacer(Modifier.width(8.dp))
+            } else if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
             }
             Text(
                 text = text,
@@ -331,8 +273,8 @@ fun GlassButton(
                 overflow = TextOverflow.Ellipsis,
             )
             if (trailingIcon != null) {
-                Spacer(Modifier.width(6.dp))
-                Icon(trailingIcon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Icon(trailingIcon, contentDescription = null, tint = contentColor, modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -344,19 +286,18 @@ fun GlassIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
+    size: Dp = 42.dp,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     enabled: Boolean = true,
     background: Color? = null,
 ) {
-    val extra = LocalLuminaExtra.current
-    val dark = extra.dark
+    val dark = LocalLuminaExtra.current.dark
+    val reduceMotion = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val reduceMotion = LocalReduceMotion.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 700f),
+        targetValue = if (pressed && !reduceMotion) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 700f),
         label = "iconPress",
     )
     Box(
@@ -365,20 +306,20 @@ fun GlassIconButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.4f
+                alpha = if (enabled) 1f else 0.35f
             }
             .clip(CircleShape)
-            .background(background ?: if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.65f))
-            .border(1.dp, Color.White.copy(alpha = if (dark) 0.26f else 0.9f), CircleShape)
+            .background(background ?: if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+            .border(0.8.dp, if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f), CircleShape)
             .clickable(
                 interactionSource = interaction,
-                indication = ripple(color = tint.copy(alpha = 0.3f)),
+                indication = ripple(color = tint.copy(alpha = 0.14f)),
                 enabled = enabled,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.48f))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.46f))
     }
 }
 
@@ -395,20 +336,22 @@ fun GlassChip(
 ) {
     val extra = LocalLuminaExtra.current
     val dark = extra.dark
+    val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(50)
-    val bg = if (selected) accent.copy(alpha = if (dark) 0.20f else 0.14f)
-    else if (dark) Color.White.copy(alpha = 0.075f) else Color.White.copy(alpha = 0.58f)
-    val border = if (selected) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = if (dark) 0.20f else 0.85f)
+    val bg = when {
+        selected -> colors.onSurface
+        else -> if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+    }
     val fg = when {
-        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-        selected -> if (dark) accent else accent
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        !enabled -> colors.onSurface.copy(alpha = 0.4f)
+        selected -> colors.background
+        else -> colors.onSurfaceVariant
     }
     val interaction = remember { MutableInteractionSource() }
     val clickMod = if (onClick != null) {
         Modifier.clickable(
             interactionSource = interaction,
-            indication = ripple(color = accent.copy(alpha = 0.3f)),
+            indication = ripple(color = if (selected) colors.background.copy(alpha = 0.12f) else colors.onSurface.copy(alpha = 0.10f)),
             enabled = enabled,
             onClick = onClick,
         )
@@ -417,7 +360,6 @@ fun GlassChip(
         modifier = modifier
             .clip(shape)
             .background(bg)
-            .border(1.dp, border, shape)
             .then(clickMod)
             .padding(horizontal = 13.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -426,14 +368,14 @@ fun GlassChip(
         if (leadingDot) {
             Box(
                 Modifier
-                    .size(7.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(if (selected) accent else fg)
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
         }
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(5.dp))
         }
         Text(
@@ -466,7 +408,7 @@ fun GlassTextField(
     val extra = LocalLuminaExtra.current
     val dark = extra.dark
     val colors = MaterialTheme.colorScheme
-    val container = if (dark) Color.White.copy(alpha = 0.065f) else Color.White.copy(alpha = 0.62f)
+    val container = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -474,7 +416,9 @@ fun GlassTextField(
         enabled = enabled,
         readOnly = readOnly,
         label = label?.let { { Text(it, style = MaterialTheme.typography.labelMedium) } },
-        placeholder = placeholder?.let { { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant.copy(alpha = 0.65f)) } },
+        placeholder = placeholder?.let {
+            { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant.copy(alpha = 0.6f)) }
+        },
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
         singleLine = singleLine,
         minLines = if (singleLine) 1 else minLines,
@@ -483,21 +427,25 @@ fun GlassTextField(
         trailingIcon = trailingIcon,
         supportingText = supportingText?.let { { Text(it, style = MaterialTheme.typography.labelSmall) } },
         isError = isError,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.onSurface,
             unfocusedTextColor = colors.onSurface,
+            disabledTextColor = colors.onSurface.copy(alpha = 0.55f),
             focusedContainerColor = container,
             unfocusedContainerColor = container,
-            disabledContainerColor = container.copy(alpha = 0.45f),
+            disabledContainerColor = container,
             cursorColor = colors.primary,
-            focusedBorderColor = colors.primary.copy(alpha = 0.85f),
-            unfocusedBorderColor = Color.White.copy(alpha = if (dark) 0.20f else 0.9f),
-            disabledBorderColor = Color.White.copy(alpha = 0.10f),
+            focusedBorderColor = colors.primary,
+            unfocusedBorderColor = Color.Transparent,
+            disabledBorderColor = Color.Transparent,
             focusedLabelColor = colors.primary,
             unfocusedLabelColor = colors.onSurfaceVariant,
+            disabledLabelColor = colors.onSurfaceVariant,
             errorBorderColor = colors.error,
             errorLabelColor = colors.error,
+            focusedSupportingTextColor = colors.onSurfaceVariant,
+            unfocusedSupportingTextColor = colors.onSurfaceVariant,
         ),
     )
 }
@@ -515,57 +463,43 @@ fun GlassSelectField(
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val dark = LocalLuminaExtra.current.dark
+    val shape = RoundedCornerShape(14.dp)
     Box(modifier) {
-        OutlinedTextField(
-            value = selectedText.ifBlank { placeholder },
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-            trailingIcon = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7))
+                .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = ripple(color = colors.onSurface.copy(alpha = 0.08f))) {
+                    expanded = true
+                }
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = selectedText.ifBlank { placeholder },
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.4f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Icon(
                     Icons.Rounded.ExpandMore,
                     contentDescription = null,
                     tint = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(4.dp),
+                    modifier = Modifier.size(18.dp),
                 )
-            },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = colors.onSurface,
-                unfocusedTextColor = colors.onSurface,
-                disabledTextColor = colors.onSurface.copy(alpha = 0.55f),
-                focusedContainerColor = if (dark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.65f),
-                unfocusedContainerColor = if (dark) Color.White.copy(alpha = 0.065f) else Color.White.copy(alpha = 0.62f),
-                disabledContainerColor = if (dark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.40f),
-                focusedBorderColor = colors.primary.copy(alpha = 0.85f),
-                unfocusedBorderColor = Color.White.copy(alpha = if (dark) 0.20f else 0.9f),
-                disabledBorderColor = Color.White.copy(alpha = 0.12f),
-                focusedLabelColor = colors.primary,
-                unfocusedLabelColor = colors.onSurfaceVariant,
-                disabledLabelColor = colors.onSurfaceVariant.copy(alpha = 0.6f),
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        // A read-only OutlinedTextField consumes taps for focus/keyboard, so a transparent
-        // overlay handles taps uniformly and opens the menu reliably.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(RoundedCornerShape(18.dp))
-                .clickable(
-                    enabled = enabled,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { expanded = true }
-        )
+            }
+        }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier
-                .widthIn(min = 240.dp, max = 380.dp)
-                .background(GlassBrushes.dialogSurface(LocalLuminaExtra.current.dark)),
+                .widthIn(min = 240.dp, max = 420.dp)
+                .background(GlassBrushes.dialogSurface(dark)),
         ) {
             options.forEachIndexed { index, option ->
                 DropdownMenuItem(
@@ -602,12 +536,12 @@ fun GlassSwitch(
         modifier = modifier,
         enabled = enabled,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = extra.onGradient,
-            checkedTrackColor = colors.primary,
+            checkedThumbColor = Color.White,
+            checkedTrackColor = extra.success,
             checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = colors.onSurfaceVariant,
-            uncheckedTrackColor = if (extra.dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f),
-            uncheckedBorderColor = Color.White.copy(alpha = if (extra.dark) 0.26f else 0.9f),
+            uncheckedThumbColor = Color.White,
+            uncheckedTrackColor = if (extra.dark) Color(0xFF39393D) else Color(0xFFE9E9EB),
+            uncheckedBorderColor = Color.Transparent,
         ),
     )
 }
@@ -631,12 +565,12 @@ fun SectionTitle(
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (trailing != null) {
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             trailing()
         }
     }
@@ -655,7 +589,7 @@ fun LuminaTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -663,7 +597,7 @@ fun LuminaTopBar(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "返回",
                 onClick = onBack,
-                size = 42.dp,
+                size = 38.dp,
             )
             Spacer(Modifier.width(12.dp))
         } else if (leading != null) {
@@ -673,7 +607,7 @@ fun LuminaTopBar(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -719,26 +653,26 @@ fun BannerMessage(
         BannerSeverity.Error -> Icons.Rounded.ErrorOutline
         else -> Icons.Rounded.Info
     }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(accent.copy(alpha = if (extra.dark) 0.12f else 0.10f))
-            .border(1.dp, accent.copy(alpha = 0.32f), shape)
+            .background(if (extra.dark) Color(0xFF1C1C1E) else Color(0xFFF5F5F7))
+            .border(0.8.dp, accent.copy(alpha = 0.28f), shape)
             .padding(start = 14.dp, top = 11.dp, bottom = 11.dp, end = if (onDismiss != null) 6.dp else 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(top = 1.dp).size(18.dp))
-        Spacer(Modifier.width(10.dp))
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(top = 1.dp).size(17.dp))
+        Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text(text, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = colors.onSurface, lineHeight = 18.sp)
             if (actionText != null && onAction != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(5.dp))
                 Text(
                     text = actionText,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = accent,
+                    color = colors.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onAction)
@@ -747,8 +681,14 @@ fun BannerMessage(
             }
         }
         if (onDismiss != null) {
-            IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "关闭提示", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "关闭提示", tint = colors.onSurfaceVariant, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -764,8 +704,6 @@ fun GlassProgressBar(
     colorEnd: Color = MaterialTheme.colorScheme.secondary,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
-    val reduceMotion = LocalReduceMotion.current
-    val powerSaver = LocalPowerSaver.current
     val shape = RoundedCornerShape(50)
     val dark = LocalLuminaExtra.current.dark
     Box(
@@ -773,39 +711,15 @@ fun GlassProgressBar(
             .fillMaxWidth()
             .height(height)
             .clip(shape)
-            .background(if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f))
+            .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(fraction)
                 .height(height)
                 .clip(shape)
-                .background(Brush.horizontalGradient(listOf(colorStart, colorEnd)))
+                .background(colorStart)
         )
-        if (active && fraction > 0f && fraction < 1f && !reduceMotion) {
-            val transition = rememberInfiniteTransition(label = "shimmer")
-            val shift by transition.animateFloat(
-                initialValue = -0.3f,
-                targetValue = 1.3f,
-                animationSpec = infiniteRepeatable(tween(if (powerSaver) 2200 else 1500, easing = LinearEasing), RepeatMode.Restart),
-                label = "shimmerShift",
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawWithContent {
-                        val bandWidth = size.width * 0.26f
-                        val x = size.width * shift
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.38f), Color.Transparent),
-                                startX = x - bandWidth,
-                                endX = x + bandWidth,
-                            )
-                        )
-                    }
-            )
-        }
     }
 }
 
@@ -821,7 +735,7 @@ fun GlassDialog(
 ) {
     val extra = LocalLuminaExtra.current
     val dark = extra.dark
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(24.dp)
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -841,12 +755,12 @@ fun GlassDialog(
                 modifier = modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
-                    .shadow(26.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+                    .shadow(30.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
                     .clip(shape)
                     .background(GlassBrushes.dialogSurface(dark))
                     .border(
-                        1.dp,
-                        Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) 0.42f else 0.95f), Color.White.copy(alpha = 0.08f))),
+                        0.8.dp,
+                        if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
                         shape,
                     )
                     .clickable(
@@ -862,7 +776,7 @@ fun GlassDialog(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Waveform meter
+// Waveform meter (monochrome)
 // ---------------------------------------------------------------------------------------------
 
 data class AudioMeter(val amplitude: Float = 0f, val isSpeaking: Boolean = false)
@@ -876,11 +790,7 @@ fun LiveWaveform(
 ) {
     val meter by meterFlow.collectAsStateWithLifecycle()
     val reduceMotion = LocalReduceMotion.current
-    val colors = MaterialTheme.colorScheme
-    val extra = LocalLuminaExtra.current
-    val primary = colors.primary
-    val secondary = colors.secondary
-    val idleColor = colors.onSurfaceVariant.copy(alpha = 0.45f)
+    val color = MaterialTheme.colorScheme.onSurface
     if (active && !paused && !reduceMotion) {
         val transition = rememberInfiniteTransition(label = "waveform")
         val phase by transition.animateFloat(
@@ -890,27 +800,24 @@ fun LiveWaveform(
             label = "wavePhase",
         )
         Canvas(modifier) {
-            drawBars(meter, active, paused, phase, primary, secondary, idleColor, extra.dark)
+            drawWaveBars(meter, active = true, paused = false, phase = phase, color = color)
         }
     } else {
         Canvas(modifier) {
-            drawBars(meter, active, paused, 0.8f, primary, secondary, idleColor, extra.dark)
+            drawWaveBars(meter, active = active, paused = paused, phase = 0.8f, color = color)
         }
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBars(
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWaveBars(
     meter: AudioMeter,
     active: Boolean,
     paused: Boolean,
     phase: Float,
-    primary: Color,
-    secondary: Color,
-    idleColor: Color,
-    dark: Boolean,
+    color: Color,
 ) {
-    val barCount = 44
-    val gap = size.width * 0.012f
+    val barCount = 40
+    val gap = size.width * 0.014f
     val barWidth = (size.width - gap * (barCount - 1)) / barCount
     val centerY = size.height / 2f
     val amplitude = meter.amplitude.coerceIn(0f, 1f)
@@ -920,19 +827,19 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBars(
         val wave1 = sin(phase + i * 0.48f)
         val wave2 = sin(phase * 1.7f - i * 0.31f + 1.2f)
         val dynamic = if (active && !paused) {
-            (0.18f + 0.22f * abs(wave1) + 0.12f * abs(wave2) + (if (meter.isSpeaking) 0.35f else 0.05f))
+            0.18f + 0.22f * abs(wave1) + 0.12f * abs(wave2) + (if (meter.isSpeaking) 0.35f else 0.05f)
         } else {
             0.10f
         }
         val energy = (dynamic * (0.45f + amplitude.coerceAtMost(0.5f) * 2.2f)) * centerEnvelope
         val barHeight = (size.height * energy.coerceIn(0.05f, 0.95f)).coerceAtLeast(3f)
         val x = i * (barWidth + gap) + barWidth / 2f
-        val color = when {
-            !active || paused -> idleColor
-            else -> androidx.compose.ui.graphics.lerp(primary, secondary, t)
-        }.copy(alpha = if (active && !paused) 0.95f else 0.55f)
+        val alpha = when {
+            !active || paused -> 0.22f
+            else -> 0.35f + 0.6f * centerEnvelope
+        }
         drawLine(
-            color = color,
+            color = color.copy(alpha = alpha),
             start = Offset(x, centerY - barHeight / 2f),
             end = Offset(x, centerY + barHeight / 2f),
             strokeWidth = barWidth,

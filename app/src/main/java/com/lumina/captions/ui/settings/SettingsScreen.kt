@@ -122,7 +122,7 @@ fun SettingsScreen(
             // ---------------- Appearance ----------------
             item(key = "appearance") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionTitle(title = "外观与动效", subtitle = "液态玻璃主题、性能与过渡动画")
+                    SectionTitle(title = "外观与动效", subtitle = "深色/浅色主题、性能与过渡动画")
                     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), contentPadding = PaddingValues(18.dp)) {
                         Text("主题", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
                         Spacer(Modifier.height(8.dp))
@@ -152,7 +152,7 @@ fun SettingsScreen(
                         Text(
                             when (settings.performanceMode) {
                                 PerformanceMode.SMOOTH -> "优先高刷新率与完整过渡动效，适合插电或短时间使用。"
-                                PerformanceMode.BALANCED -> "默认模式：保留玻璃光效与关键动效，兼顾流畅与耗电。"
+                                PerformanceMode.BALANCED -> "默认模式：保留轻量动效与字幕平滑过渡，兼顾流畅与耗电。"
                                 PerformanceMode.POWER_SAVER -> "降低动画频率、关闭流光扫过与高刷新率请求，适合长时间实时字幕。"
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -175,7 +175,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(12.dp))
                         ToggleRow(
                             title = "触感反馈",
-                            subtitle = "点击玻璃卡片与按钮时触发轻微系统触感",
+                            subtitle = "点击卡片与按钮时触发轻微系统触感",
                             checked = settings.hapticsEnabled,
                             onCheckedChange = { value -> viewModel.update { it.copy(hapticsEnabled = value) } },
                         )
@@ -266,7 +266,7 @@ fun SettingsScreen(
             // ---------------- Realtime & overlay ----------------
             item(key = "overlay") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionTitle(title = "实时字幕与悬浮窗", subtitle = "默认音频来源与液态玻璃悬浮字幕样式")
+                    SectionTitle(title = "实时字幕与悬浮窗", subtitle = "默认音频来源与悬浮字幕样式")
                     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), contentPadding = PaddingValues(18.dp)) {
                         Text("默认音频来源", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
                         Spacer(Modifier.height(8.dp))
@@ -494,9 +494,9 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Lumina 字幕 1.0.1", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text("Lumina 字幕 1.1.0", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                             Text(
-                                "Liquid Glass · Kotlin / Jetpack Compose / Media3 / Room",
+                                "Minimal Black & White · Kotlin / Jetpack Compose / Media3 / Room",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                             )

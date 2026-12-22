@@ -1,4 +1,4 @@
-# 架构设计 — Lumina 字幕 v1.0.1
+# 架构设计 — Lumina 字幕 v1.1.0
 
 ## 1. 总览
 
@@ -26,7 +26,7 @@ Lumina 采用**单 Gradle 模块（`:app`）+ Clean Architecture 分包 + MVVM**
 │ AI Provider 层（provider/）                                                                 │
 │ AiGateway：解析激活服务 → 预算守卫 → 重试/退避 → 备用切换 → 用量计费                          │
 │ AsrRegistry: OpenAICompatible | DeepSeek | Deepgram | AzureFast | GoogleV1 | Aliyun | Mock│
-│ TranslationRegistry: OpenAiCompatible | Gemini | Anthropic | Mock                           │
+│ TranslationRegistry: OpenAiCompatible | OpenCodeGo | Gemini | Anthropic | Mock              │
 │ HttpSupport / ProviderErrors：OkHttp 取消感知 await、错误分类、脱敏、内嵌错误识别             │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -179,6 +179,7 @@ interface TranslationProvider {
 | `aliyun_qwen_asr` | 阿里云百炼 `qwen3-asr-flash` | OpenAI 兼容 chat + `input_audio` base64 data URI；单段 ≤10 MB/5 min，无时间戳按分片对齐 |
 | `mock_asr` / `mock_translation` | 离线演示 | 确定性双语短句，240/220 ms 模拟延迟，无网络、零费用 |
 | `openai_chat` | DeepSeek、OpenAI、Qwen、GLM、MiniMax、OpenRouter、SiliconFlow、自定义 | JSON Object 模式可配；400 降级：去 JSON 模式→`max_completion_tokens`→`max_tokens`→去 max_tokens→去 temperature；`finish_reason=length` 视为截断；识别 200 内嵌错误 |
+| `opencode_go_chat`（v1.1.0） | OpenCode Go 推理网关 | 原生 `OpenCodeGoTranslator` 委托 `OpenAiCompatibleTranslator` 编解码；默认 Base `https://opencode.ai/inference/go/openai/v1` 并规范化 `/inference/go`、`/openai` 短路径；默认头 `User-Agent: Lumina-Captions/1.1`、`x-opencode-session: lumina-captions-translation`（用户自定义头可覆盖）；默认 `jsonMode=true` + 公共 400 回退；`/models` 与连接测试 |
 | `gemini_chat` | Gemini 原生 | `systemInstruction` + `responseMimeType` + `responseJsonSchema` + `maxOutputTokens`；过滤 `thought:true`；MAX_TOKENS 截断报错；400 回退无 schema |
 | `anthropic_chat` | Claude 原生 | `x-api-key` + `anthropic-version`（默认 `2026-10-21`，可配）；`output_config.format` JSON Schema；400 回退无结构化输出；401 回退 `Authorization: Bearer`；`stop_reason=max_tokens` 报错 |
 
@@ -224,3 +225,11 @@ interface TranslationProvider {
 - **实时 WebSocket 流式**：可在 `RealtimePipeline` 增加 `StreamingAsrSession` 分支，沿用 `SpeechChunk` 与 `RealtimeStateBus`；当前分片方案保留为所有服务的通用基线。
 - **字幕烧录导出**：可在 `VideoProcessor` 完成后基于 Media3 Transformer 或平台 MediaMuxer 叠加 ASS 渲染，复用 `SubtitleFormatter` 与 Room 字幕。
 - **国际化**：Compose 文案目前多为中文字面量；迁移至 `strings.xml` 后 `values-en` 即可覆盖。
+
+## 9. v1.1.0 UI 与服务配置架构变更
+
+- **主题/组件层**：`ui/theme/Theme.kt` 与 `ui/components/GlassComponents.kt` 保持原有公开 API（`GlassCard`/`GlassButton`/`GlassSelectField` 等）不变，内部改为极简黑白 token 与纯色表面；`LiquidBackground` 仅绘制纯黑/纯白矩形；`GlassBrushes` 返回中性色；首页、底部导航、悬浮窗 Canvas 调色板/绘制、启动图标与文案同步更新（详见 `docs/ui_design.md`）。
+- **AI 服务页**：`ProvidersScreen` 以 `selectedKind`（ASR/TRANSLATION）与 `selectedId` 本地状态管理选中项；子组件 `ProviderDetailCard` 消费选中 `ProviderConfig`；编辑/删除弹窗与 `ProvidersViewModel` 未改变职责。打开“添加”与“编辑”仍走 `ProviderEditorDialog`，保存后列表 Flow 自动刷新，无新数据库字段。
+- **悬浮窗**：`SubtitleOverlayView` 保留原有手势、控制按钮、安全区与控制器接口；仅替换 `palette()` 与 `onDraw`/`drawBall` 为纯色半透明填充 + 0.8dp 细边线，`OverlayConfig.accentHex` 默认值改为 `#FFFFFF` 且旧配置兼容（绘制忽略旧霓虹色）；`OverlayTheme` 枚举键不变，仅中文标签改为黑色/白色/透明/深灰。
+- **OpenCode Go**：作为独立 `TranslationProvider` 注册于 `TranslationRegistry`，不改变 `AiGateway`、`ProviderConfig` 结构或数据库 schema；`ProviderTemplates` 新增一条翻译模板；编辑页对 `OPENCODE_GO_CHAT` 复用 JSON/`max_tokens` 高级设置。
+- **端侧 ASR 规划**：详见 `docs/on_device_asr.md`；Phase A 将新增 `LocalSenseVoiceProvider`（`AsrProvider`）与可下载模型管理，并调整 `RealtimePipeline` 先发布本地 final 原文再异步补翻译；需要独立 offline flavor/dynamic feature 承载 sherpa-onnx AAR。

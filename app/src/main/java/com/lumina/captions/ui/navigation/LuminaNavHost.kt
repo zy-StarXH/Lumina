@@ -215,123 +215,71 @@ private fun GlassBottomBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val extra = LocalLuminaExtra.current
-    val reduceMotion = LocalReduceMotion.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
     val dark = extra.dark
-    val shape = RoundedCornerShape(34.dp)
+    val shape = RoundedCornerShape(30.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(62.dp)
                 .shadow(
-                    elevation = 22.dp,
+                    elevation = 10.dp,
                     shape = shape,
                     clip = false,
-                    ambientColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.2f),
-                    spotColor = colors.secondary.copy(alpha = 0.3f),
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.08f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.35f else 0.08f),
                 )
                 .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            if (dark) Color(0xFF121A34).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.86f),
-                            if (dark) Color(0xFF0A1022).copy(alpha = 0.92f) else Color(0xFFEDF2FF).copy(alpha = 0.86f),
-                        )
-                    )
-                )
+                .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF))
                 .border(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.38f else 0.95f),
-                            Color.White.copy(alpha = if (dark) 0.08f else 0.4f),
-                            colors.secondary.copy(alpha = 0.25f),
-                        )
-                    ),
-                    shape,
+                    width = 0.8.dp,
+                    color = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
+                    shape = shape,
                 )
-                .drawWithContent {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = if (dark) 0.08f else 0.5f), Color.Transparent),
-                            center = Offset(size.width * 0.25f, 0f),
-                            radius = size.width * 0.6f,
-                        )
-                    )
-                    drawContent()
-                }
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             bottomItems.forEach { item ->
                 val selected = currentRoute == item.route
-                val selectedScale by animateFloatAsState(
-                    targetValue = if (selected) 1.06f else 1f,
-                    animationSpec = tween(if (reduceMotion) 0 else 220),
-                    label = "tabScale",
-                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .then(
-                            if (selected) {
-                                Modifier
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                colors.primary.copy(alpha = if (dark) 0.22f else 0.16f),
-                                                colors.secondary.copy(alpha = if (dark) 0.20f else 0.14f),
-                                            )
-                                        )
-                                    )
-                                    .border(
-                                        1.dp,
-                                        colors.primary.copy(alpha = 0.32f),
-                                        RoundedCornerShape(28.dp),
-                                    )
-                            } else Modifier
-                        )
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(23.dp))
+                        .background(if (selected) colors.onSurface.copy(alpha = if (dark) 0.10f else 0.07f) else Color.Transparent)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = colors.primary.copy(alpha = 0.28f)),
+                            indication = ripple(color = colors.onSurface.copy(alpha = 0.10f)),
                         ) {
                             if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (!selected) onSelect(item.route)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = selectedScale
-                            scaleY = selectedScale
-                        },
-                    ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.label,
-                            tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                            tint = if (selected) colors.onSurface else colors.onSurfaceVariant,
                             modifier = Modifier.size(22.dp),
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 fontSize = 10.5.sp,
                             ),
-                            color = if (selected) colors.primary else colors.onSurfaceVariant,
+                            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
                         )
                     }
                 }

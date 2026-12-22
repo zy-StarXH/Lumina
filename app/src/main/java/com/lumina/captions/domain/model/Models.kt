@@ -20,6 +20,7 @@ object Adapters {
     const val MOCK_ASR = "mock_asr"
 
     const val OPENAI_CHAT = "openai_chat"
+    const val OPENCODE_GO_CHAT = "opencode_go_chat"
     const val GEMINI_CHAT = "gemini_chat"
     const val ANTHROPIC_CHAT = "anthropic_chat"
     const val MOCK_TRANSLATION = "mock_translation"
@@ -33,6 +34,7 @@ object Adapters {
         ALIYUN_QWEN_ASR -> "阿里云百炼 Qwen-ASR"
         MOCK_ASR -> "内置演示 ASR（离线）"
         OPENAI_CHAT -> "OpenAI 兼容对话"
+        OPENCODE_GO_CHAT -> "OpenCode Go 网关"
         GEMINI_CHAT -> "Google Gemini 原生"
         ANTHROPIC_CHAT -> "Anthropic Claude 原生"
         MOCK_TRANSLATION -> "内置演示翻译（离线）"
@@ -82,10 +84,10 @@ enum class ThemeMode(val labelZh: String) {
 
 @Serializable
 enum class OverlayTheme(val labelZh: String) {
-    DARK("深空玻璃"),
-    LIGHT("晨雾玻璃"),
-    CLEAR("全透玻璃"),
-    CUSTOM("霓虹玻璃")
+    DARK("黑色"),
+    LIGHT("白色"),
+    CLEAR("透明"),
+    CUSTOM("深灰")
 }
 
 @Serializable
@@ -115,7 +117,7 @@ data class OverlayConfig(
     val locked: Boolean = false,
     val clickThrough: Boolean = false,
     val minimized: Boolean = false,
-    val accentHex: String = "#67E8F9",
+    val accentHex: String = "#FFFFFF",
 )
 
 @Serializable

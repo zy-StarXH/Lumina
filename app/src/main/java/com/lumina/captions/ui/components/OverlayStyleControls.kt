@@ -46,7 +46,7 @@ fun OverlayStyleControls(
     val extra = LuminaTheme.extra
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
 
-        ControlLabel("玻璃主题")
+        ControlLabel("字幕主题")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OverlayTheme.entries.forEach { theme ->
                 GlassChip(
@@ -68,7 +68,7 @@ fun OverlayStyleControls(
         )
 
         LabeledSlider(
-            label = "玻璃不透明度",
+            label = "背景不透明度",
             valueText = "${(overlay.opacity * 100).roundToInt()}%",
             value = overlay.opacity,
             valueRange = 0.30f..1.0f,

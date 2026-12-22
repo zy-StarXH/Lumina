@@ -385,71 +385,70 @@ class SubtitleOverlayView(
     )
 
     private fun palette(): Palette {
-        val accent = runCatching { Color.parseColor(config.accentHex) }.getOrDefault(Color.rgb(103, 232, 249))
         val baseAlpha = when (config.theme) {
-            OverlayTheme.CLEAR -> 0.32f * config.opacity
+            OverlayTheme.CLEAR -> 0.36f * config.opacity
             else -> config.opacity
         }.coerceIn(0.18f, 1f)
         // Android 12+ blocks touches through untrusted overlays when combined opacity > 0.8.
         val alpha = if (config.clickThrough) min(baseAlpha, 0.76f) else baseAlpha
         return when (config.theme) {
             OverlayTheme.DARK -> Palette(
-                top = Color.rgb(13, 19, 43),
-                bottom = Color.rgb(30, 20, 58),
+                top = Color.rgb(18, 18, 20),
+                bottom = Color.rgb(18, 18, 20),
                 backgroundAlpha = alpha,
-                border = Color.argb(88, 255, 255, 255),
-                highlight = Color.argb(200, 255, 255, 255),
+                border = Color.argb(46, 255, 255, 255),
+                highlight = Color.WHITE,
                 primaryText = Color.WHITE,
-                secondaryText = Color.rgb(213, 224, 255),
-                accent = Color.rgb(125, 227, 244),
-                warning = Color.rgb(253, 230, 138),
-                controlBackground = Color.argb(32, 255, 255, 255),
-                controlPressed = Color.argb(78, 125, 227, 244),
+                secondaryText = Color.rgb(184, 184, 189),
+                accent = Color.WHITE,
+                warning = Color.rgb(255, 159, 10),
+                controlBackground = Color.argb(30, 255, 255, 255),
+                controlPressed = Color.argb(66, 255, 255, 255),
                 controlIcon = Color.WHITE,
                 darkSurface = true,
             )
             OverlayTheme.LIGHT -> Palette(
-                top = Color.rgb(250, 252, 255),
-                bottom = Color.rgb(224, 234, 255),
+                top = Color.rgb(250, 250, 252),
+                bottom = Color.rgb(250, 250, 252),
                 backgroundAlpha = alpha,
-                border = Color.argb(210, 255, 255, 255),
+                border = Color.argb(31, 0, 0, 0),
                 highlight = Color.WHITE,
-                primaryText = Color.rgb(12, 18, 32),
-                secondaryText = Color.rgb(62, 76, 102),
-                accent = Color.rgb(79, 70, 229),
-                warning = Color.rgb(180, 83, 9),
-                controlBackground = Color.argb(24, 15, 23, 42),
-                controlPressed = Color.argb(52, 79, 70, 229),
-                controlIcon = Color.rgb(30, 41, 59),
+                primaryText = Color.rgb(17, 17, 19),
+                secondaryText = Color.rgb(110, 110, 115),
+                accent = Color.rgb(17, 17, 19),
+                warning = Color.rgb(178, 80, 0),
+                controlBackground = Color.argb(20, 0, 0, 0),
+                controlPressed = Color.argb(48, 0, 0, 0),
+                controlIcon = Color.rgb(17, 17, 19),
                 darkSurface = false,
             )
             OverlayTheme.CLEAR -> Palette(
-                top = Color.rgb(18, 24, 46),
-                bottom = Color.rgb(24, 18, 48),
+                top = Color.rgb(0, 0, 0),
+                bottom = Color.rgb(0, 0, 0),
                 backgroundAlpha = alpha,
-                border = Color.argb(110, 255, 255, 255),
-                highlight = Color.argb(215, 255, 255, 255),
+                border = Color.argb(58, 255, 255, 255),
+                highlight = Color.WHITE,
                 primaryText = Color.WHITE,
-                secondaryText = Color.rgb(226, 232, 240),
-                accent = Color.rgb(125, 211, 252),
-                warning = Color.rgb(253, 224, 71),
-                controlBackground = Color.argb(38, 255, 255, 255),
-                controlPressed = Color.argb(82, 125, 211, 252),
+                secondaryText = Color.rgb(196, 196, 200),
+                accent = Color.WHITE,
+                warning = Color.rgb(255, 159, 10),
+                controlBackground = Color.argb(34, 255, 255, 255),
+                controlPressed = Color.argb(72, 255, 255, 255),
                 controlIcon = Color.WHITE,
                 darkSurface = true,
             )
             OverlayTheme.CUSTOM -> Palette(
-                top = Color.rgb(9, 12, 28),
-                bottom = blend(Color.rgb(18, 14, 40), accent, 0.18f),
+                top = Color.rgb(38, 38, 42),
+                bottom = Color.rgb(38, 38, 42),
                 backgroundAlpha = alpha,
-                border = withAlpha(accent, 155),
-                highlight = Color.argb(205, 255, 255, 255),
+                border = Color.argb(52, 255, 255, 255),
+                highlight = Color.WHITE,
                 primaryText = Color.WHITE,
-                secondaryText = blend(Color.WHITE, accent, 0.25f),
-                accent = accent,
-                warning = Color.rgb(253, 230, 138),
-                controlBackground = withAlpha(accent, 34),
-                controlPressed = withAlpha(accent, 86),
+                secondaryText = Color.rgb(190, 190, 196),
+                accent = Color.rgb(210, 210, 214),
+                warning = Color.rgb(255, 159, 10),
+                controlBackground = Color.argb(32, 255, 255, 255),
+                controlPressed = Color.argb(70, 255, 255, 255),
                 controlIcon = Color.WHITE,
                 darkSurface = true,
             )
@@ -469,71 +468,15 @@ class SubtitleOverlayView(
         path.reset()
         path.addRoundRect(0f, 0f, w, h, cornerRadius, cornerRadius, Path.Direction.CW)
 
-        // 1. Translucent base gradient
-        fillPaint.shader = LinearGradient(
-            0f, 0f, w, h,
-            withAlpha(palette.top, (palette.backgroundAlpha * 255).roundToInt()),
-            withAlpha(palette.bottom, (palette.backgroundAlpha * 255).roundToInt()),
-            Shader.TileMode.CLAMP,
-        )
+        // Flat translucent fill — pure black/white minimal surface, no gradients or glows.
+        fillPaint.shader = null
+        fillPaint.color = withAlpha(palette.top, (palette.backgroundAlpha * 255).roundToInt())
         canvas.drawPath(path, fillPaint)
 
-        // 2. Clipped specular highlights (top-left white bloom + bottom-right accent glow)
-        canvas.save()
-        canvas.clipPath(path)
-        fillPaint.shader = RadialGradient(
-            w * 0.18f, -h * 0.08f, maxOf(w, h) * 0.72f,
-            intArrayOf(
-                Color.argb(if (palette.darkSurface) 78 else 150, 255, 255, 255),
-                Color.argb(if (palette.darkSurface) 18 else 42, 255, 255, 255),
-                Color.TRANSPARENT,
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(0f, 0f, w, h, fillPaint)
-        fillPaint.shader = RadialGradient(
-            w * 0.88f, h * 1.08f, maxOf(w, h) * 0.62f,
-            intArrayOf(withAlpha(palette.accent, if (palette.darkSurface) 86 else 48), Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(0f, 0f, w, h, fillPaint)
-        // Diagonal refraction streak
-        val streak = Path().apply {
-            moveTo(w * 0.62f, 0f)
-            lineTo(w * 0.82f, 0f)
-            lineTo(w * 0.58f, h)
-            lineTo(w * 0.38f, h)
-            close()
-        }
-        fillPaint.shader = LinearGradient(
-            0f, 0f, w, h,
-            intArrayOf(Color.TRANSPARENT, Color.argb(if (palette.darkSurface) 18 else 46, 255, 255, 255), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawPath(streak, fillPaint)
-        canvas.restore()
-
-        // 3. Luminous rim
-        strokePaint.shader = LinearGradient(
-            0f, 0f, w, h,
-            intArrayOf(palette.highlight, palette.border, withAlpha(palette.accent, 130)),
-            floatArrayOf(0f, 0.48f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        strokePaint.strokeWidth = dp(1.15f)
-        canvas.drawPath(path, strokePaint)
-        strokePaint.shader = LinearGradient(
-            0f, 0f, w, 0f,
-            intArrayOf(Color.TRANSPARENT, Color.argb(170, 255, 255, 255), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.36f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        strokePaint.strokeWidth = dp(1f)
-        canvas.drawLine(paddingH * 1.25f, dp(1.4f), w - paddingH * 1.25f, dp(1.4f), strokePaint)
         strokePaint.shader = null
+        strokePaint.color = palette.border
+        strokePaint.strokeWidth = dp(0.8f)
+        canvas.drawPath(path, strokePaint)
 
         drawHeader(canvas, w, palette)
         drawSubtitleContent(canvas, w, palette)
@@ -752,39 +695,15 @@ class SubtitleOverlayView(
         fillPaint.shader = null
         fillPaint.color = withAlpha(palette.top, (palette.backgroundAlpha * 255).roundToInt())
         canvas.drawCircle(cx, cy, radius, fillPaint)
-        // Gloss highlight clipped to the circle
-        path.reset()
-        path.addCircle(cx, cy, radius, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(path)
-        fillPaint.shader = RadialGradient(
-            cx - radius * 0.35f, cy - radius * 0.45f, radius * 1.5f,
-            intArrayOf(Color.argb(120, 255, 255, 255), Color.argb(28, 255, 255, 255), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.4f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cx, cy, radius, fillPaint)
-        fillPaint.shader = RadialGradient(
-            cx + radius * 0.4f, cy + radius * 0.85f, radius * 1.1f,
-            intArrayOf(withAlpha(palette.accent, 135), Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cx, cy, radius, fillPaint)
-        canvas.restore()
         strokePaint.shader = null
         strokePaint.color = palette.border
-        strokePaint.strokeWidth = dp(1.2f)
+        strokePaint.strokeWidth = dp(0.8f)
         canvas.drawCircle(cx, cy, radius, strokePaint)
-        strokePaint.color = Color.argb(150, 255, 255, 255)
-        strokePaint.strokeWidth = dp(1f)
-        rect.set(cx - radius + dp(5f), cy - radius + dp(5f), cx + radius - dp(5f), cy + radius - dp(5f))
-        canvas.drawArc(rect, 205f, 80f, false, strokePaint)
 
         when {
             render.error != null -> {
                 val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.rgb(251, 113, 133)
+                    color = Color.rgb(255, 69, 58)
                     textSize = sp(20f)
                     textAlign = Paint.Align.CENTER
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -794,7 +713,6 @@ class SubtitleOverlayView(
             }
             render.paused -> drawPausePlayIcon(canvas, cx, cy, palette.controlIcon)
             else -> {
-                // Animated waveform bars in the ball
                 fillPaint.shader = null
                 val barW = dp(3.2f)
                 val gap = dp(3.6f)
@@ -806,7 +724,7 @@ class SubtitleOverlayView(
                     val barH = dp(5f + 19f * normalized)
                     val left = cx + i * (barW + gap) - barW / 2f
                     rect.set(left, cy - barH / 2f, left + barW, cy + barH / 2f)
-                    fillPaint.color = if (i == 0) palette.accent else withAlpha(palette.primaryText, 225)
+                    fillPaint.color = if (i == 0) palette.accent else withAlpha(palette.primaryText, 150)
                     canvas.drawRoundRect(rect, barW / 2f, barW / 2f, fillPaint)
                 }
             }

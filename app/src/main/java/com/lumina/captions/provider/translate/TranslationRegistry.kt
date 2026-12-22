@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 class TranslationRegistry(client: OkHttpClient) {
     private val adapters: Map<String, TranslationProvider> = listOf(
         OpenAiCompatibleTranslator(client),
+        OpenCodeGoTranslator(client),
         GeminiTranslator(client),
         AnthropicTranslator(client),
         MockTranslationProvider(),

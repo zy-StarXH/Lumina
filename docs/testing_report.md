@@ -1,13 +1,14 @@
-# 测试与性能评估报告 — Lumina 字幕 v1.0.1
+# 测试与性能评估报告 — Lumina 字幕 v1.1.0
 
-- 测试周期：2026-12-21 ～ 2026-12-22
-- 测试对象：`dist/lumina-captions-v1.0.1.apk`（release，versionCode 2，versionName 1.0.1，15,984,242 bytes，SHA-256 `d9187f4ef8efbf81ab846198fe772aecdf8aa93e2147c8101c3e229a69a26bbe`）；历史 v1.0.0 APK 与 debug 构建（用于实时字幕文本链路、悬浮窗与浅色主题补充验证）
+- 测试周期：2026-12-21 ～ 2026-12-23
+- 测试对象：`dist/lumina-captions-v1.1.0.apk`（release，versionCode 3，versionName 1.1.0，15,967,070 bytes，SHA-256 `d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129`）；历史 `dist/lumina-captions-v1.0.1.apk`、v1.0.0 APK 与 debug 构建记录保留在第 4 节对应小节
+- 版本说明：**第 9 节为 v1.1.0 增量验证（极简黑白 UI、分段/下拉 AI 服务页、OpenCode Go 翻译、端侧 ASR 调研）**；第 2–4 节的 v1.0.1 DeepSeek 记录为历史验证，仍有效
 - 测试环境：
   - 主机：Windows 11，JDK 21.0.10（`D:\andriod_studio\jbr`），Android SDK `D:\andriod_sdk`（Platform Android 16 API 36.1，Build-Tools 36.1.0/37.0.0，Platform-Tools 37.0.0）
   - 模拟器：**无真机连接**；AVD `oppo_find_x8_ultra`（`emulator-5554`，x86_64 16 KB page 镜像 `android-37.2/google_apis_ps16k`，Android 17 预览版，启动参数 `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072`，`user_rotation=1` 竖屏 1440×3168 @480 dpi）
   - 网络：模拟器可访问公网
-  - 真实 API Key：用户提供 DeepSeek Key（仅用于本次验证；未写入仓库/APK/文档/日志；验证后已清除模拟器应用数据；**建议用户轮换该 Key**）
-- 证据目录：`screenshots/`（27 张）、`testdata/exported-sample-30s.zh.srt`、`testdata/deepseek_speech_en.wav`（忽略入库）。
+  - 真实 API Key：用户提供的 DeepSeek Key（v1.0.1）与 OpenCode Go Key（v1.1.0）；均仅用于验证，未写入仓库/APK/文档/日志；验证后已清除模拟器应用数据；**建议用户轮换这两个 Key**
+- 证据目录：`screenshots/`（13 张，v1.1.0 极简黑白界面，含 OpenCode Go 验证 09/10）、`testdata/exported-sample-30s.zh.srt`、`testdata/deepseek_speech_en.wav`（忽略入库）。v1.0.1 旧霓虹截图已移除，保留在 git 历史。
 
 > **测试类别声明**：本报告严格区分 **JVM 离线单元测试 / 真实 DeepSeek API 测试 / 真实 Groq 错误路径测试 / 模拟器测试（release/debug） / 真机测试**。未执行的项目明确列为“未验证”，不声称通过。
 
@@ -17,17 +18,19 @@
 
 | 类别 | 范围 | 结果 |
 |---|---|---|
-| JVM 离线单元测试（Mock/纯逻辑） | VAD、字幕格式化、DeepSeek ASR 适配器、Provider 解析与错误分类、翻译 JSON 解析、HTTP 适配器合约（MockWebServer） | **73 / 73 通过** |
-| 真实 DeepSeek API 测试（live） | 生产 `DeepSeekAsrProvider`（连接探针 + 12.8 s 英文语音转写）、生产 `OpenAiCompatibleTranslator`（`deepseek-flash` 模型列表 + 翻译 + 术语表多句）、ASR→翻译组合 | **4 / 4 通过**（临时 live 测试，不提交；Key 走环境变量） |
-| 真实 API 错误路径 | Groq `/models` 无效 Key（401）；DeepSeek 错误端点探测（404 / 422） | **通过**（证实 DeepSeek ASR 为 `/v1/tools/asr`，非 OpenAI `/audio/transcriptions`） |
-| 模拟器测试（release v1.0.1） | 安装启动、UI 导航、权限引导、MediaProjection 授权、实时前台服务、悬浮窗、视频 30 s 流程、重启恢复、编辑/单句重处理、SRT 导出、Provider 管理、**DeepSeek ASR + DeepSeek 翻译真实端到端（WAV 语音）** | **通过**（真机 / ColorOS 内部音频 / 实时直播链路未测） |
-| 模拟器测试（debug，标注） | 实时字幕文本链路（合成语音分片 → 真实流水线 + 演示 Provider → 悬浮窗/预览）、跨 App 悬浮、悬浮窗拖动/暂停/悬浮球、浅色主题 | **通过**（仅验证 UI/管线，非真实 ASR） |
+| JVM 离线单元测试（Mock/纯逻辑） | VAD、字幕格式化、DeepSeek ASR 适配器、OpenCode Go 适配器、Provider 解析与错误分类、翻译 JSON 解析、HTTP 适配器合约（MockWebServer） | **81 / 81 通过**（v1.0.1 为 73 项；v1.1.0 新增 OpenCodeGoTest 8 项） |
+| 真实 OpenCode Go API 测试（live，v1.1.0） | 生产 `OpenCodeGoTranslator`：`/models`（40 个）、`testConnection`、`claude-haiku-5-5` 2 句 en→zh 含上下文/术语表 | **1 / 1 通过**（临时 live 测试不提交；Key 走 `OPENCODE_API_KEY`） |
+| 真实 DeepSeek API 测试（live，v1.0.1） | 生产 `DeepSeekAsrProvider`（连接探针 + 12.8 s 英文语音转写）、生产 `OpenAiCompatibleTranslator`（`deepseek-flash` 模型列表 + 翻译 + 术语表多句）、ASR→翻译组合 | **4 / 4 通过**（临时 live 测试，不提交；Key 走环境变量） |
+| 真实 API 错误路径 | Groq `/models` 无效 Key（401）；DeepSeek 错误端点探测（404 / 422） | **通过** |
+| 模拟器测试（release v1.1.0） | 安装启动、极简黑白首页/导航/设置/视频/实时、AI 服务分段+下拉+详情卡、OpenCode Go 配置/测试（40 模型）/启用、演示 ASR + OpenCode Go 视频翻译端到端、实时授权与黑白悬浮窗附着/拖动/静音提示 | **通过**（真机 / ColorOS 内部音频 / 直播真实 API 未测） |
+| 模拟器测试（release v1.0.1，历史） | 安装启动、权限引导、MediaProjection 授权、实时前台服务、悬浮窗、30 s 视频全流程与重启恢复、编辑/单句重处理、SRT 导出、DeepSeek ASR + 翻译真实端到端 | **通过** |
+| 模拟器测试（debug，v1.0.x 历史） | 实时字幕文本链路（合成语音分片 → 真实流水线 + 演示 Provider → 悬浮窗/预览）、跨 App 悬浮、浅色主题 | **通过**（仅 UI/管线，非真实 ASR） |
 | 真机测试（OPPO Find X8 Ultra / ColorOS 16） | — | **未执行（无真机）** |
 | 其他云 Provider 真实 Key 测试 | OpenAI/Groq ASR、Deepgram、Azure、Google、阿里云、Gemini、Claude、Qwen、GLM、MiniMax、OpenRouter、SiliconFlow | **未执行（无 Key）** |
 
 ---
 
-## 2. 离线 JVM 单元测试（73 项）
+## 2. 离线 JVM 单元测试（v1.1.0：81 项；v1.0.1 时 73 项）
 
 运行方式：Gradle `:app:testDebugUnitTest`。因工程路径 `AI字幕` 含非 ASCII 字符，test worker 的 classpath 解码失败（`ClassNotFoundException`，与测试代码无关），故在 ASCII 路径副本运行：
 
@@ -46,10 +49,11 @@ export JAVA_HOME=/d/andriod_studio/jbr; export PATH="$JAVA_HOME/bin:$PATH"
 | `domain.subtitle.SubtitleFormatterTest` | 10 | ✅ | 时间格式（SRT/VTT/ASS/clock）、时间码解析、SRT 双语/跳过未译、VTT 头、ASS 样式与转义、TXT、JSON 三模式结构、时序排序/负时间裁剪、空导出 |
 | `provider.DeepSeekAsrTest`（v1.0.1 新增） | 10 | ✅ | Base URL 规范化（根 / `/v1` / 完整 `/v1/tools/asr`）；multipart **仅 `file`**（无 model/language/response_format/prompt）；响应解析与空文本/时长回退；>120 s 与 >8 MiB 本地拒绝且不发请求；静音探针 `testConnection` 成功与 401 失败；429 并发限流 Retry-After；非 JSON 响应 |
 | `provider.ProviderParsingTest` | 16 | ✅ | OpenAI verbose_json/纯文本/空/非 JSON、Deepgram utterances/words、Google resultEndTime、Azure 毫秒 phrases/combinedPhrases、阿里 Qwen 响应；HTTP 400/401/402/403/404/408/413/500/529 分类；429 限流 vs 配额（含中文“余额不足”/1113）；Retry-After 秒数与 HTTP-date；脱敏；200 内嵌错误（MiniMax、OpenRouter）；模型列表解析 |
+| `provider.translate.OpenCodeGoTest`（v1.1.0 新增） | 8 | ✅ | Base URL 规范化（空/根/`/openai`/`/openai/v1`/自定义代理）；`/inference/go/openai/v1/chat/completions` 路径；`Authorization` + 默认 `User-Agent`/`x-opencode-session` + `response_format`；用户自定义头覆盖；JSON 模式 400 回退；`/models` 解析与 `testConnection`；缺少 Key 本地拒绝；401 分类 |
 | `provider.translate.TranslationParserTest` | 13 | ✅ | 标准 translations 数组、markdown 围栏+说明、裸对象/字符串数组、id→text 映射、重编号对齐、单句纯文本/多句逐行回退、缺失/截断 JSON 报错、翻译提示词契约、auto 源语言 |
 | `provider.ProviderHttpTest`（MockWebServer） | 15 | ✅ | OpenAI 兼容翻译契约/usage、400 回退、`max_completion_tokens`、429 Retry-After、length 截断、200 内嵌错误；Gemini `systemInstruction`/`responseJsonSchema`/thought 过滤/MAX_TOKENS；Anthropic `output_config`/401→Bearer/400→去结构化；OpenAI ASR multipart 与降级、SiliconFlow 最小字段；Deepgram Token/原始 WAV/`language=multi`；Azure `2025-10-15`/`locales:[]` |
 
-**汇总**：`OFFLINE_TOTAL 73 failures 0 errors 0 skipped 0`（`BUILD SUCCESSFUL`）。
+**汇总**：v1.0.1 `OFFLINE_TOTAL 73 failures 0`；v1.1.0 `OFFLINE_TOTAL 81 failures 0 errors 0 skipped 0`（`BUILD SUCCESSFUL`，ASCII 副本 `D:/lumina_test_copy`）。
 
 ### 2.1 真实 DeepSeek live 测试（4 项，临时文件不提交）
 
@@ -69,13 +73,32 @@ DEEPSEEK_API_KEY='<runtime-only>' DEEPSEEK_SPEECH_WAV='D:\Zcode\projects\AI字�
 
 **真实 HTTP 直连基线**：Python 直接调用 `POST https://api.deepseek.com/v1/tools/asr`：12.8 s 语音返回 HTTP 200、耗时 1.45 s、转写一致；0.2 s 静音返回 HTTP 200、`text=""`、`duration_ms=200`。
 
+### 2.2 OpenCode Go live 测试（1 项，v1.1.0，临时文件不提交）
+
+在 ASCII 副本新增临时 `OpenCodeGoLiveTest`（**不在仓库中**），Key 仅通过环境变量 `OPENCODE_API_KEY` 传入：
+
+```bash
+OPENCODE_API_KEY='<runtime-only>' ./gradlew :app:testDebugUnitTest --tests '*OpenCodeGoLiveTest*' --console=plain
+```
+
+| 项目 | 生产代码 | 结果（2026-12-23 实测输出） |
+|---|---|---|
+| 模型列表 | `OpenCodeGoTranslator.listModels` → `GET /inference/go/openai/v1/models` | 40 个模型；含 `claude-haiku-5-5`、`gpt-5.6-luna`、`glm-5.3-flash`、`deepseek-v4.1-flash`、`gemini-4-argon` 等 |
+| 连接测试 | `OpenCodeGoTranslator.testConnection` | `ok=true`，362 ms，`连接成功，可用模型 40 个` |
+| 翻译（2 句 en→zh，上下文 + 术语表 `Lumina→流光字幕`） | `OpenCodeGoTranslator.translate`（`claude-haiku-5-5`，`jsonMode=true`） | 1,062 ms；usage `inputTokens=541 / outputTokens=80`；`大家好，欢迎来到流光字幕。` / `今天我们将用真实的字幕翻译来测试 OpenCode Go 网关。` |
+
+**预研探测（curl，2026-12-22）**：`gpt-5.6-luna` 2.28 s、`gpt-6-luna` 2.28 s、`glm-5.3-flash` 1.41 s（reasoning 169 tokens）、`minimax-m3.1-flash` 3.37 s、`deepseek-v4.1-flash` 4.58 s、`claude-haiku-5-5` 1.52 s（192/64 tokens，无 reasoning，选为默认）；`/go/v1/usage` 可正常返回（含 `opencode` 扩展字段）。
+
 ---
 
 ## 3. 构建、签名与安全校验
 
 | 检查 | 结果 | 证据 |
 |---|---|---|
-| `:app:assembleDebug` | ✅ 成功（23.56 MB） | `app/build/outputs/apk/debug/app-debug.apk` |
+| `:app:assembleRelease`（v1.1.0） | ✅ 成功，约 1m45s | `app/build/outputs/apk/release/app-release.apk` → `dist/lumina-captions-v1.1.0.apk`（15,967,070 bytes，versionCode 3，versionName 1.1.0） |
+| v1.1.0 APK 签名 | ✅ v2 验证通过，1 个签名者（`CN=Android Debug`） | `apksigner verify --verbose dist/lumina-captions-v1.1.0.apk`；SHA-256 `d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129` |
+| v1.1.0 泄漏检查 | ✅ release DEX 无 `DebugInjectReceiver`（0 命中）；仓库/文档/APK 无真实 OpenCode/DeepSeek Key；`oc_sk_` 仅出现在注释/提示文案/单测假 Key | `grep -a -c DebugInjectReceiver classes*.dex`、`oc_sk_` 扫描 |
+| `:app:assembleDebug`（历史） | ✅ 成功（23.56 MB） | `app/build/outputs/apk/debug/app-debug.apk` |
 | `:app:assembleRelease`（v1.0.1） | ✅ 成功，约 1m47s（已关闭 `lintVitalRelease`） | `app/build/outputs/apk/release/app-release.apk` → `dist/lumina-captions-v1.0.1.apk` |
 | APK 签名 | ✅ v2 验证通过，1 个签名者（`CN=Android Debug`，本地交付签名） | `apksigner verify --verbose dist/lumina-captions-v1.0.1.apk`；SHA-256 `d9187f4ef8efbf81ab846198fe772aecdf8aa93e2147c8101c3e229a69a26bbe` |
 | 应用标识 | `package com.lumina.captions`，versionCode 2，versionName 1.0.1，compileSdk 36，targetSdk 36，label `Lumina 字幕` | `aapt2 dump badging` |
@@ -91,6 +114,8 @@ DEEPSEEK_API_KEY='<runtime-only>' DEEPSEEK_SPEECH_WAV='D:\Zcode\projects\AI字�
 ---
 
 ## 4. 模拟器测试明细
+
+> 说明：4.1–4.5 为 v1.0.x（霓虹/液态玻璃阶段）的历史记录，其中的旧截图文件名（如 `23*`、`screenshots/01_home.png` 的旧内容）已随 v1.1.0 极简黑白改版被替换/移除，原图保留在 git 历史；v1.1.0 的最新验证与截图见 2.2、4.6、第 9 节与 `screenshots/`。
 
 ### 4.1 安装 / 启动 / 导航
 
@@ -157,12 +182,27 @@ DEEPSEEK_API_KEY='<runtime-only>' DEEPSEEK_SPEECH_WAV='D:\Zcode\projects\AI字�
 | 模拟器 `adb input text` 快速输入长 API Key 出现字符错乱/重复（测试工具问题，非 App 问题） | 输入后 401（掩码尾号不符），uiautomator 比对字段长度 | 分 4 字符一组并延迟输入，校验字段长度=35、首尾匹配后测试成功；真机粘贴无此问题 |
 | WorkManager FGS `dataSync` 崩溃、悬浮窗文本裁切、渐变标题、下拉不展开、保存 Key 后列表不刷新、禁用字段灰块、在途响应覆盖暂停状态 | 模拟器测试/代码审查（v1.0.0） | 均已修复（详见 `CHANGELOG.md` 1.0.0 Fixed） |
 
+### 4.6 v1.1.0 模拟器验证（release 最终包 + OpenCode Go 真实翻译）
+
+| 验证项 | 结果 | 证据/说明 |
+|---|---|---|
+| 安装与启动 | ✅ | `adb install -r dist/lumina-captions-v1.1.0.apk`；`pm clear` 全新启动；纯黑启动页 + 白色字幕线条图标；首页极简黑白 |
+| AI 服务分段/下拉 | ✅ | 分段「语音识别 / 翻译」；ASR 下拉 10 个配置、翻译下拉 11 个配置（含 OpenCode Go）；选中后详情卡显示接口地址/模型/密钥状态；演示配置隐藏“测试连接”；截图 02/02b/03/03b/03c |
+| OpenCode Go 配置与连接 | ✅ | 选择 OpenCode Go → 编辑 → 4 字符一组输入 `oc_sk_…` Key（字段长度 51）→ 隐藏键盘 →「测试连接」→ `连接测试成功：连接成功，可用模型 40 个（7405 ms） · 返回 40 个模型` →「保存并启用」→ 密钥状态“已由 Keystore 加密保存”，详情卡显示“使用中”（截图 09） |
+| 视频翻译端到端 | ✅ | 推送 `testdata/deepseek_speech_en.wav`（在模拟器中重命名为 `lumina_en.wav`）→ DocumentsUI 选择 → 草稿显示翻译 `OpenCode Go · claude-haiku-5-5` → 开始生成字幕 → 后台约 8 s 内完成（演示 ASR 日语示例源 + 真实 OpenCode Go 翻译）→ 编辑器显示 2 条字幕：`你好，今天也一起加油吧。` / `这个视频的内容非常有趣呢。`（截图 10） |
+| 实时字幕与悬浮窗 | ✅ | `pm grant RECORD_AUDIO/POST_NOTIFICATIONS` + `appops SYSTEM_ALERT_WINDOW allow` → 开始实时字幕 → 系统 MediaProjection 整屏共享确认 → 前台服务运行 → 黑白悬浮胶囊附着，可拖动到屏幕中部；约 8 s 后静音警告如期出现；截图 06/07/08 |
+| 清理 | ✅ | `am force-stop com.lumina.captions` + `pm clear com.lumina.captions`；删除 `/sdcard/Download/lumina_en.wav`；关闭模拟器 |
+| 未测 | — | 真机、真实媒体音频直播、真实日语/中文语音、长视频与多任务边界 |
+
+> 备注：模拟器为软件 GPU/网络，OpenCode `testConnection` 约 7.4 s（同一适配器 JVM 直连 362 ms）；视频任务使用演示 ASR，因此原文为内置日语示例句，但中文译文确由真实 OpenCode Go 生成。
+
 ---
 
 ## 5. 性能观察（仅模拟器，非真机结论）
 
 - **启动**：release 冷启动（软件 GPU、无快照）约 8–15 s 才显示首页；首帧由系统 SplashScreen 承载。真机（骁龙 8 至尊版）预计显著更快，但**未测**。
 - **DeepSeek 真实链路（模拟器）**：12.8 s WAV → DeepSeek ASR + `deepseek-flash` 翻译后台任务约 6 s（含本地 WAV 提取、真实网络 ASR 与翻译）；直接 HTTP ASR 1.45 s；静音探针 459–807 ms；`/models` 约 516 ms。实时字幕端到端延迟（采集→VAD→ASR→翻译→悬浮窗）**未测**。
+- **OpenCode Go（v1.1.0）**：适配器 JVM 直连 `/models` + testConnection 362 ms，2 句翻译 1,062 ms；模拟器软件网络下 App 内 testConnection 约 7,405 ms；模拟器视频翻译任务（演示 ASR + 真实翻译）约 8 s 内完成。延迟优化方向见 `docs/on_device_asr.md`。
 - **视频处理（演示 Provider）**：30 s 1080p MP4 在模拟器约 25–30 s，主要耗时为软件音频解码；真实 API 速度/费用取决于服务商与网络。
 - **稳定性**：验证过程中无 App ANR/崩溃（修复 WorkManager 后 logcat 无 FATAL）。
 - **内存/电量/发热**：未采集（需真机 Perfetto/Battery Historian）。
@@ -172,6 +212,10 @@ DEEPSEEK_API_KEY='<runtime-only>' DEEPSEEK_SPEECH_WAV='D:\Zcode\projects\AI字�
 ## 6. 未验证清单
 
 ### A. 真实 API 剩余项
+- [x] OpenCode Go 翻译适配器真实 API（v1.1.0：40 模型 + 2 句翻译，见 2.2/9）
+- [x] OpenCode Go App 内配置/测试/启用/视频翻译端到端（v1.1.0，见 4.6/9）
+- [ ] 实时字幕直播链路使用真实 ASR/翻译（DeepSeek/OpenCode Go）及真实延迟测量
+- [ ] 端侧 ASR（sherpa-onnx + SenseVoice）集成与真机 RTF/PSS 实测（目前仅调研，见 `docs/on_device_asr.md`）
 - [ ] DeepSeek ASR 的**实时字幕直播链路**（真实系统音频 → VAD → DeepSeek ASR → DeepSeek 翻译 → 悬浮窗）及真实延迟测量
 - [ ] DeepSeek ASR 日语/中文真实语音、嘈杂音频、>25 s 分片、413/503/504 真实错误触发、实际账单核对
 - [ ] Groq Whisper（5 min / 30 min 日语样本）、OpenAI Whisper / gpt-transcribe、SiliconFlow ASR
@@ -199,9 +243,9 @@ DEEPSEEK_API_KEY='<runtime-only>' DEEPSEEK_SPEECH_WAV='D:\Zcode\projects\AI字�
 
 ## 7. 操作清单（供用户或下一会话）
 
-1. **轮换已在对话中公开的 DeepSeek Key**，在 DeepSeek 控制台生成新 Key。
-2. 在 OPPO Find X8 Ultra 安装 `dist/lumina-captions-v1.0.1.apk`；完成权限引导与 ColorOS 后台设置。
-3. AI 服务：编辑「DeepSeek ASR」→ 粘贴新 Key →「测试连接」→「保存并启用」；编辑「DeepSeek」翻译 → 同一 Key → 测试 →「保存并启用」；可选为识别/翻译各设一个备用服务并填写音频/Token 单价。
+1. **轮换已在对话中公开的 DeepSeek Key 与 OpenCode Go Key**，分别在控制台生成新 Key。
+2. 在 OPPO Find X8 Ultra 安装 `dist/lumina-captions-v1.1.0.apk`；完成权限引导与 ColorOS 后台设置。
+3. AI 服务：顶部选「语音识别」→ 下拉选 DeepSeek ASR → 编辑 → 粘贴新 Key → 测试 → 保存并启用；顶部选「翻译」→ 下拉选 OpenCode Go（或 DeepSeek）→ 编辑 → 粘贴新 Key → 测试 → 保存并启用；可选为识别/翻译各设一个备用服务并填写音频/Token 单价。
 4. 实时：在 YouTube/Bilibili 播放日语视频 → 回到 Lumina 实时页开始 → 允许整屏共享 → 切回视频 App → 检查字幕、延迟、暂停/恢复、拖动、悬浮球、穿透与麦克风回退；记录实际延迟与截图。
 5. 视频：导入 5 min 与 30 min 日语视频，验证进度/暂停/继续/取消/杀进程恢复/编辑/单句重处理/全格式导出。
 6. 将设备型号、ColorOS 版本、Provider/模型、延迟、费用与失败截图回填本报告第 6 节。
@@ -210,6 +254,17 @@ DEEPSEEK_API_KEY='<runtime-only>' DEEPSEEK_SPEECH_WAV='D:\Zcode\projects\AI字�
 
 ## 8. 结论
 
-- v1.0.1 已补齐 **DeepSeek ASR**，并通过 **73 项离线单元测试**、**4 项真实 DeepSeek live 测试** 与 **模拟器 release App 内真实 DeepSeek ASR + 翻译端到端**（英文 12.8 s 语音）验证；同时保留 v1.0.0 的演示管线、悬浮窗、视频流水线、导出、Keystore 与错误路径验证结果。
-- 受限于**无真机**与**未提供其他服务商 Key**，以下验收项仍不能声称通过：ColorOS 16 真机权限/后台保活、真实播放媒体的内部音频采集、实时直播链路与端到端延迟、麦克风模式、30 分钟长视频、断网/限流真实恢复、以及 DeepSeek 以外服务商的真实识别/翻译。
-- 所有已实现能力、降级策略与未验证边界均在 UI、README、PROGRESS、AGENTS 与本报告中如实标注。
+- v1.1.0 已完成极简黑白 UI 改版、AI 服务页分段/下拉重构、OpenCode Go 原生翻译适配器与模板，并通过 **81 项离线单元测试**、**1 项 OpenCode Go live 测试**、**4 项历史 DeepSeek live 测试** 以及 **模拟器 release 内 OpenCode Go 配置/测试/启用/视频翻译端到端** 验证；实时授权与黑白悬浮窗亦在模拟器验证。
+- 端侧 ASR（SenseVoice/Whisper/sherpa-onnx 等）完成调研，结论与 Phase A 接入方案见 `docs/on_device_asr.md`；**尚未集成到 App**，因此当前实时延迟仍取决于云端 ASR/翻译与网络；未声称已降低实时字幕延迟或达到固定 1–3 s。
+- 受限于**无真机**与**未提供其他服务商 Key**，以下验收项仍不能声称通过：ColorOS 16 真机权限/后台保活、真实播放媒体的内部音频采集、实时直播链路与端到端延迟、麦克风模式、30 分钟长视频、断网/限流真实恢复、以及 OpenCode Go/DeepSeek 以外服务商的真实识别/翻译。
+- 所有已实现能力、降级策略与未验证边界均在 UI、README、PROGRESS、AGENTS、`docs/on_device_asr.md` 与本报告中如实标注。
+
+---
+
+## 9. v1.1.0 增量验证摘要（2026-12-23）
+
+1. **极简黑白 UI**：首页、AI 服务（分段 + 下拉 + 详情卡）、视频、设置、实时字幕、黑白悬浮窗、纯黑启动页/自适应图标均在 release v1.1.0 模拟器截图验证；无渐变/光晕残留（代码搜索与界面核对）；旧 27 张霓虹截图移除，新 13 张黑白截图位于 `screenshots/`。
+2. **AI 服务页重构**：分段切换 ASR/翻译；ASR 下拉 10 个配置、翻译下拉 11 个配置（含 OpenCode Go）；选中配置详情卡；一屏内完成切换与查看；编辑对话框复用并新增 OpenCode Go 适配器选项与说明。
+3. **OpenCode Go 翻译**：8 项离线单测 + 1 项 live（362 ms 连接、1,062 ms 翻译 2 句、40 模型、术语表生效）+ 模拟器 App 内配置/测试/启用/视频翻译端到端（2 条中文字幕，截图 09/10）。未验证真机延迟、余额/限流、其它模型逐项实测。
+4. **端侧 ASR 调研**：`docs/on_device_asr.md`（2026-12-23，129 行，带来源）完成 SenseVoiceSmall / Whisper / X-ASR / Moonshine / Zipformer / Vosk 等对比与接入建议；**未集成运行时/模型**，不作为已实现功能。
+5. **回归与构建**：离线单测 81/81；release APK 15,967,070 bytes，v2 签名通过，无 `DebugInjectReceiver`，无真实 Key；模拟器验证后 `pm clear com.lumina.captions`、移除测试 WAV 并关闭模拟器。

@@ -148,7 +148,7 @@ fun PermissionsScreen(
                     icon = Icons.Rounded.OpenInFull,
                     tint = colors.secondary,
                     title = "悬浮窗权限（跨应用字幕）",
-                    description = "用于在其他视频 App 上方显示可拖动、可缩放的液态玻璃字幕胶囊。未授权时，实时字幕仍可在应用内预览，但切到其他 App 后不会悬浮显示。系统或目标应用可能隐藏悬浮窗（如部分全屏/DRM 场景）。",
+                    description = "用于在其他视频 App 上方显示可拖动、可缩放的悬浮字幕胶囊。未授权时，实时字幕仍可在应用内预览，但切到其他 App 后不会悬浮显示。系统或目标应用可能隐藏悬浮窗（如部分全屏/DRM 场景）。",
                     granted = overlayGranted,
                     grantedText = "已开启",
                     missingText = "未开启",

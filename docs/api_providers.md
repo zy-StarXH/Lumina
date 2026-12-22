@@ -24,6 +24,7 @@
 
 | Provider | 适配器 / 协议 | 状态 | 建议默认模型（可编辑） | JSON 模式 |
 |---|---|---|---|---|
+| **OpenCode Go** | `opencode_go_chat` | 完整实现（v1.1.0，已实测） | `claude-haiku-5-5`（实测 1.06 s，无 reasoning） | OpenAI 兼容网关；默认 `json_object`，400 自动回退；`/models` 返回 40 个模型；Key `oc_sk_…` |
 | OpenAI | `openai_chat` | 完整实现 | `gpt-6-luna`（低价）、`gpt-6.2-sol` | `json_object` 或 `json_schema`；`json_object` 需消息中明确要求 JSON |
 | DeepSeek | `openai_chat` | 完整实现 | `deepseek-flash`、`deepseek-v4-pro` | `json_object`；提示词必须含 `json` 并给示例；可能返回空白内容 |
 | 通义千问 / DashScope 兼容模式 | `openai_chat` | 完整实现 | `qwen-plus`、`qwen4-max` | `json_object`；消息必须含 `JSON`；思考模式/JSON Schema 有额外约束 |
@@ -303,11 +304,11 @@
 
 ### 10.1 已实现适配器与模板
 - **ASR**：`openai_asr`（Groq `whisper-large-v3-turbo`、OpenAI `whisper-1`、OpenAI `gpt-transcribe`（json 模板）、硅基流动 `FunAudioLLM/SenseVoiceSmall`（`minimalFields=true`，仅 file+model）、自定义）、`deepseek_asr`（v1.0.1 新增，`POST /v1/tools/asr`，multipart 仅 `file`；详见第 11 节）、`deepgram_asr`（`nova-3`，`language=multi` 自动）、`azure_fast_asr`（`api-version=2025-10-15`，`locales:[]` 自动，模板 Base URL 占位 `https://YOUR-RESOURCE.cognitiveservices.azure.com`）、`google_v1_asr`（`x-goog-api-key` 请求头、`enableWordTimeOffsets`、`latest_long`）、`aliyun_qwen_asr`（`qwen3-asr-flash`，OpenAI 兼容 chat + `input_audio` data URI）、`mock_asr`。
-- **翻译**：`openai_chat`（DeepSeek `deepseek-flash` + `https://api.deepseek.com`；OpenAI `gpt-6-luna` + `max_completion_tokens`；Qwen `qwen-plus`；智谱 `glm-5.3-flash` + json；MiniMax `https://api.minimax.cn/v1` + `MiniMax-M4-Highspeed` + 非 JSON + `max_completion_tokens`；OpenRouter `google/gemini-3.5-flash-lite`；硅基流动 `deepseek-ai/DeepSeek-V4-Flash`；自定义）、`gemini_chat`（`gemini-3.5-flash-lite`，`systemInstruction` + `responseJsonSchema`）、`anthropic_chat`（`claude-haiku-5-5`，`anthropic-version: 2026-10-21` 可配，`output_config.format` 结构化输出，400 回退无结构化、401 回退 Bearer）、`mock_translation`。
+- **翻译**：`opencode_go_chat`（v1.1.0 新增，OpenCode Go 网关 `https://opencode.ai/inference/go/openai/v1`，默认 `claude-haiku-5-5`，详见第 12 节）、`openai_chat`（DeepSeek `deepseek-flash` + `https://api.deepseek.com`；OpenAI `gpt-6-luna` + `max_completion_tokens`；Qwen `qwen-plus`；智谱 `glm-5.3-flash` + json；MiniMax `https://api.minimax.cn/v1` + `MiniMax-M4-Highspeed` + 非 JSON + `max_completion_tokens`；OpenRouter `google/gemini-3.5-flash-lite`；硅基流动 `deepseek-ai/DeepSeek-V4-Flash`；自定义）、`gemini_chat`（`gemini-3.5-flash-lite`，`systemInstruction` + `responseJsonSchema`）、`anthropic_chat`（`claude-haiku-5-5`，`anthropic-version: 2026-10-21` 可配，`output_config.format` 结构化输出，400 回退无结构化、401 回退 Bearer）、`mock_translation`。
 - **检索/解析细节**：`ProviderErrors.kt` 实现 401/402/403/404/408/413/429/5xx 分类、429 限流与配额区分（含中文“余额/额度”与数值码 1113）、Retry-After 秒数与 HTTP-date、MiniMax `base_resp` 与 OpenRouter 200 内嵌错误、数值码 5xx 归类、密钥脱敏。
 - **高兼容性回退**：OpenAI 兼容 ASR 对 400 自动降级到 `response_format=json`→仅 `file+model(+language)`；OpenAI 兼容翻译对 400 依次降级 `jsonMode=false`→`max_tokens`→去 temperature→去 max tokens；Gemini 对 400 去 schema；Anthropic 如 10.2 所述。
 
-### 10.2 需真实 Key 复核的易变项（v1.0.0 时点；v1.0.1 已补测 DeepSeek ASR 与翻译，见第 11 节）
+### 10.2 需真实 Key 复核的易变项（v1.0.0 时点；v1.0.1 已补测 DeepSeek ASR 与翻译见第 11 节；v1.1.0 已补测 OpenCode Go 翻译见第 12 节）
 - 所有云服务的真实识别/翻译质量、计费与速率、字段细微差异（例如 Gemini `systemInstruction`/`responseJsonSchema` 字段名、Anthropic `output_config` 与版本头兼容性、阿里 `qwen3-asr-flash` 的 `asr_options` 与域名区域、MiniMax 错误码 HTTP 映射、SiliconFlow `.com` 国际站）。
 - 未实现：OpenAI Realtime WebSocket 流式 ASR、阿里云旧版 NLS、Google/Azure 的 OAuth/Entra 令牌流（当前仅 API Key/订阅 Key 方式）。实时字幕当前统一采用 VAD 分片的近实时 HTTP 方案。
 - 定价：模板不预置单价（默认 0，不计价），用户按需在编辑对话框高级设置中填写，费用仅为本地估算。
@@ -352,3 +353,39 @@
 | 术语表多句翻译（ja→zh，`Lumina=流光字幕`） | 真实 API | 3 条均正确返回；第 3 条 `流光字幕的字幕正在实时翻译。`；usage in=405 / out=244 |
 | App 内端到端（release v1.0.1，模拟器） | 真实 API | 编辑页显示 1 条字幕：英文原文（同上）+ 中文译文（`大家好，欢迎来到 Lumina Captions。今天我们正在用一段真实音频测试 DeepSeek 的语音识别功能。请欣赏视频。`），`00:00.0 → 00:12.8`；后台任务约 6 s 完成 |
 | 未验证 | — | 日语/中文真实音频、嘈杂/长音频、>25 s 分片、直播实时链路、错误 413/503/504 真实触发、真实计费单核对 |
+
+
+---
+
+## 12. OpenCode Go 推理网关（v1.1.0 新增；官方文档 + 真实 API 实测）
+
+> 来源（2026-12-22/23 核对）：OpenCode Go 控制台文档 <https://opencode.ai/docs/console/go/> 与 Base URL 说明 <https://opencode.ai/docs/console/harnesses#base-urls>（旧 `/zen` 链接现重定向至控制台模型页）。OpenCode Go 推理入口为 `https://opencode.ai/inference/go`；OpenAI 兼容 Base 为 `https://opencode.ai/inference/go/openai/v1`。`GET /go/v1/models` 也可用；`GET /go/v1/usage` 返回用量（含 `opencode` 扩展字段，标准 usage 仍可解析）。
+
+### 12.1 接口契约（Lumina 已使用的最小集合）
+- **翻译**：`POST https://opencode.ai/inference/go/openai/v1/chat/completions`
+  - Headers：`Authorization: Bearer <oc_sk_…>`、`Content-Type: application/json`、推荐 `User-Agent`（Lumina 默认 `Lumina-Captions/1.1`）与稳定 `x-opencode-session`（Lumina 默认 `lumina-captions-translation`，用于会话归属/提示缓存）；可选 `HTTP-Referer`、`X-Title`。
+  - Body：标准 OpenAI Chat Completions（`model`、`messages`、`temperature=0.2`、`stream=false`、`max_tokens`/`max_completion_tokens`、`response_format={"type":"json_object"}`）；模型列表与上游网关对 `response_format` 支持不同，Lumina 在 400 时自动逐级回退。
+  - Response：标准 `choices[0].message.content`（字符串或 content parts）+ `usage.prompt_tokens/completion_tokens`；`content` 可能被 markdown 围栏包裹，Lumina `TranslationParser` 兼容。
+- **模型列表**：`GET https://opencode.ai/inference/go/openai/v1/models`（`Authorization: Bearer`）。实测返回 40 个模型，包含 `claude-haiku-5-5`、`gpt-5.6-luna`、`gpt-6-luna`、`glm-5.3-flash`、`minimax-m3.1-flash`、`deepseek-v4.1-flash`、`deepseek-v4-pro`、`gemini-4-argon` 等（以账号/服务实时返回为准）。
+- **用量**：`GET https://opencode.ai/inference/go/v1/usage`（可选，当前 App 用量以单次响应 `usage` 为准，不额外轮询）。
+- **错误**：401 无效/过期 Key；400 请求字段或模型不支持；429 限流；5xx/超时/网络错误沿用 `AiGateway` 分类与退避重试。
+
+### 12.2 Lumina 适配器 `OpenCodeGoTranslator`（`opencode_go_chat`）
+- 新文件 `provider/translate/OpenCodeGoTranslator.kt`：`TranslationProvider` 实现，内部委托 `OpenAiCompatibleTranslator` 完成请求构造、JSON 解析、usage 与 400 自动回退；自身负责：
+  - `normalizeBaseUrl`：空串→默认；`.../inference/go`→补 `/openai/v1`；`.../inference/go/openai`→补 `/v1`；已含 `/openai/v1` 保持不变；其他自定义 HTTPS 代理原样使用。
+  - 默认请求头 `User-Agent: Lumina-Captions/1.1`、`x-opencode-session: lumina-captions-translation`；用户在编辑页「自定义请求头」中填写同名头可覆盖（鉴权类头仍由适配器管理，禁止覆盖）。
+  - 若配置未显式设置 `jsonMode`，默认启用 JSON Object 输出。
+- 注册：`TranslationRegistry` 加入 `OpenCodeGoTranslator(client)`；`Adapters.OPENCODE_GO_CHAT = "opencode_go_chat"`，显示名「OpenCode Go 网关」；`ProviderTemplates.translation` 新增「OpenCode Go」模板（Base URL `https://opencode.ai/inference/go/openai/v1`，模型 `claude-haiku-5-5`，`jsonMode=true`，`timeoutSeconds=90`，`maxConcurrency=4`）；AI 服务编辑对话框翻译适配器下拉与 JSON/`max_tokens` 高级设置同时适用于该适配器。
+- 单测：`OpenCodeGoTest`（8 项）覆盖 Base URL 规范化（空/根/`/openai`/`/openai/v1`/尾斜杠/自定义代理）、请求路径 `/inference/go/openai/v1/chat/completions`、`Authorization` + 默认头 + `response_format`，用户自定义头覆盖，JSON 400 回退（第二次不带 `response_format`），`/models` 解析与 `testConnection`，缺少 Key 本地 `CONFIG` 错误，401 → `AUTH`。
+
+### 12.3 真实 API 验证（2026-12-23，使用用户提供的 OpenCode Go Key；Key 未写入任何文件/日志/APK）
+| 测试 | 方式 | 结果 |
+|---|---|---|
+| `GET /inference/go/openai/v1/models` | 生产适配器 `listModels` | HTTP 200，40 个模型；含 `claude-haiku-5-5` |
+| 生产适配器 `testConnection` | JVM live 测试 | 成功，362 ms（“连接成功，可用模型 40 个”） |
+| 生产适配器 `translate`（`claude-haiku-5-5`，2 句 en→zh，上下文 + 术语表 `Lumina→流光字幕`） | JVM live 测试 | 1,062 ms；usage `541 in / 80 out`；译文 `大家好，欢迎来到流光字幕。` / `今天我们将用真实的字幕翻译来测试 OpenCode Go 网关。` |
+| 其他模型探测（curl） | 2026-12-22 预研 | 均 HTTP 200：`gpt-5.6-luna` 2.28 s、`gpt-6-luna` 2.28 s、`glm-5.3-flash` 1.41 s（reasoning 169）、`minimax-m3.1-flash` 3.37 s、`deepseek-v4.1-flash` 4.58 s、`claude-haiku-5-5` 1.52 s（无 reasoning，选为默认） |
+| App 内（模拟器 release v1.1.0 候选构建） | 生产适配器 + Keystore | 编辑 OpenCode Go 填入 Key →「测试连接」成功返回 40 个模型（模拟器软件网络约 7.4 s）→「保存并启用」→ 密钥状态“已由 Keystore 加密保存” → 导入 12.8 s WAV，演示 ASR + OpenCode Go 翻译后台任务完成，生成 2 条中文字幕（截图 09/10） |
+| 未验证 | — | 真机网络延迟/限流/余额不足；`/go/v1/usage` 对接；流式 SSE；其他模型在 App 内逐项实测 |
+
+**安全与清理**：Key 仅通过环境变量 `OPENCODE_API_KEY`（临时 live 测试，测试文件已删除未提交）与模拟器应用内 Android Keystore 使用；验证后强制停止 App 并 `pm clear com.lumina.captions`，移除推送到模拟器的测试 WAV；仓库/文档/APK 中仅存在示例占位 `oc_sk_...` 与单测假 Key `oc_sk_test_secret`。**请在 OpenCode 控制台轮换在对话中公开过的 Key。**

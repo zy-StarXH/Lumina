@@ -275,7 +275,7 @@ private fun ImportPickerCard(onPick: () -> Unit) {
     val extra = LuminaTheme.extra
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(22.dp),
         onClick = onPick,
         glowColor = colors.secondary,
         contentPadding = PaddingValues(20.dp),
@@ -283,12 +283,12 @@ private fun ImportPickerCard(onPick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)))),
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(colors.onBackground),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.CloudUpload, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(Icons.Rounded.CloudUpload, contentDescription = null, tint = colors.background, modifier = Modifier.size(27.dp))
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -323,7 +323,7 @@ private fun ImportingCard() {
     val colors = MaterialTheme.colorScheme
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(30.dp),
+        shape = RoundedCornerShape(22.dp),
         contentPadding = PaddingValues(24.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -355,7 +355,7 @@ private fun ImportDraftCard(
     val thumbnail = rememberFileBitmap(info.thumbnailPath, 512)
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(22.dp),
         glowColor = colors.secondary,
         contentPadding = PaddingValues(18.dp),
     ) {

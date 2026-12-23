@@ -3,7 +3,9 @@ package com.lumina.captions.data.repo
 import com.lumina.captions.data.db.ProviderDao
 import com.lumina.captions.data.db.ProviderEntity
 import com.lumina.captions.data.security.SecretVault
+import com.lumina.captions.domain.model.Adapters
 import com.lumina.captions.domain.model.AiKind
+import com.lumina.captions.domain.model.LocalAsrModels
 import com.lumina.captions.domain.model.ProviderConfig
 import com.lumina.captions.domain.model.ProviderTemplates
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +35,15 @@ class ProviderRepository(
             if (dao.count() == 0) {
                 ProviderTemplates.defaultsForSeeding().forEach { dao.insert(it.toEntity()) }
             }
+            // Existing installations upgrading from a pre-local-ASR build get the three
+            // on-device provider templates once. Skip when any local provider already exists so
+            // user deletions are respected instead of being recreated on every launch.
+            val existing = dao.getAll()
+            if (existing.none { it.adapter == Adapters.LOCAL_SHERPA }) {
+                ProviderTemplates.localAsrTemplates.forEach { template ->
+                    dao.insert(ProviderTemplates.templateToConfig(template).toEntity())
+                }
+            }
         }
     }
 
@@ -48,7 +59,7 @@ class ProviderRepository(
      */
     suspend fun save(config: ProviderConfig): Long {
         validate(config)
-        val plainKey = config.apiKey.trim().takeIf { !config.builtInDemo && it.isNotEmpty() }
+        val plainKey = config.apiKey.trim().takeIf { !config.builtInDemo && !config.isLocal && it.isNotEmpty() }
         return if (config.id == 0L) {
             val newId = dao.insert(config.toEntity())
             val secretName = secretName(newId)
@@ -69,7 +80,9 @@ class ProviderRepository(
     suspend fun activate(id: Long) {
         val entity = dao.getById(id)
         requireNotNull(entity) { "服务配置不存在" }
-        if (!entity.builtInDemo && vault.getSecret(secretName(id)).isNullOrBlank()) {
+        if (!entity.builtInDemo && entity.adapter != Adapters.LOCAL_SHERPA &&
+            vault.getSecret(secretName(id)).isNullOrBlank()
+        ) {
             throw IllegalStateException("请先填写并保存 API Key，再启用该服务")
         }
         dao.activate(id, entity.kind)
@@ -96,7 +109,7 @@ class ProviderRepository(
         snapshot.forEach { vault.remove(secretName(it.id)) }
         vault.wipe()
         snapshot.forEach { config ->
-            if (!config.builtInDemo && config.isActive) {
+            if (!config.builtInDemo && !config.isLocal && config.isActive) {
                 dao.setActiveFlag(config.id, false)
             }
         }
@@ -108,8 +121,12 @@ class ProviderRepository(
     private fun validate(config: ProviderConfig) {
         if (config.builtInDemo) return
         require(config.name.isNotBlank()) { "请填写配置名称" }
-        require(config.baseUrl.startsWith("https://")) { "Base URL 必须以 https:// 开头" }
-        require(config.model.isNotBlank()) { "请填写模型 ID" }
+        if (config.isLocal) {
+            require(config.model in LocalAsrModels.all.map { it.id }) { "请选择有效的本地识别模型" }
+        } else {
+            require(config.baseUrl.startsWith("https://")) { "Base URL 必须以 https:// 开头" }
+            require(config.model.isNotBlank()) { "请填写模型 ID" }
+        }
         require(config.timeoutSeconds in 10..600) { "超时时间需在 10–600 秒之间" }
         require(config.maxConcurrency in 1..16) { "最大并发需在 1–16 之间" }
         require(config.maxRetries in 0..5) { "重试次数需在 0–5 之间" }

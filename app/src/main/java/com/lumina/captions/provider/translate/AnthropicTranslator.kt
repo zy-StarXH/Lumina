@@ -39,9 +39,65 @@ class AnthropicTranslator(
 
     private data class Attempt(val structured: Boolean, val bearerAuth: Boolean)
 
-    override suspend fun translate(config: ProviderConfig, request: TranslationRequest): TranslationResult {
+    override suspend fun translate(config: ProviderConfig, request: TranslationRequest): TranslationResult =
+        translateRecursive(config, request, allowBoost = true)
+
+    /**
+     * Large batches or verbose scripts can exceed the per-request output budget even after
+     * raising max_tokens. When Claude reports `stop_reason=max_tokens`, split the cue list in
+     * half and translate each part (right half receives the left half as fresh context), so a
+     * long video task keeps its translation checkpoint instead of failing outright.
+     */
+    private suspend fun translateRecursive(
+        config: ProviderConfig,
+        request: TranslationRequest,
+        allowBoost: Boolean,
+        maxTokensOverride: Int? = null,
+    ): TranslationResult {
         requireTranslationKey(config)
         if (request.items.isEmpty()) return TranslationResult(emptyList(), TokenUsage(0, 0))
+        val configured = maxTokensOverride ?: configuredMaxTokens(config)
+        return try {
+            translateOnce(config, request, configured)
+        } catch (e: ProviderException) {
+            if (e.category != ErrorCategory.TRUNCATED) throw e
+            if (request.items.size > 1) {
+                val mid = request.items.size / 2
+                val leftRequest = request.copy(items = request.items.subList(0, mid))
+                val left = translateRecursive(config, leftRequest, allowBoost = true)
+                val leftById = left.items.associate { it.id to it.text }
+                val rightRequest = request.copy(
+                    items = request.items.subList(mid, request.items.size),
+                    contextBefore = (request.contextBefore + request.items.subList(0, mid).map { it.text }).takeLast(5),
+                    contextTranslations = (request.contextTranslations + request.items.subList(0, mid).map { leftById[it.id].orEmpty() }).takeLast(5),
+                )
+                val right = translateRecursive(config, rightRequest, allowBoost = true)
+                return TranslationResult(
+                    items = left.items + right.items,
+                    usage = TokenUsage(
+                        inputTokens = left.usage.inputTokens + right.usage.inputTokens,
+                        outputTokens = left.usage.outputTokens + right.usage.outputTokens,
+                    ),
+                )
+            }
+            if (allowBoost && configured < MAX_OUTPUT_TOKENS) {
+                val boosted = (configured * 2).coerceAtMost(MAX_OUTPUT_TOKENS)
+                return translateRecursive(config, request, allowBoost = false, maxTokensOverride = boosted)
+            }
+            throw ProviderException(
+                ErrorCategory.TRUNCATED,
+                "Claude 响应被 max_tokens 截断，已自动缩小批次仍不足：请提高最大输出 tokens（当前 $configured）或编辑该句字幕",
+                e.httpCode,
+                cause = e,
+            )
+        }
+    }
+
+    private suspend fun translateOnce(
+        config: ProviderConfig,
+        request: TranslationRequest,
+        maxTokens: Int,
+    ): TranslationResult {
         val prompt = TranslationPrompt.build(request)
         val attempts = listOf(
             Attempt(structured = true, bearerAuth = false),
@@ -52,9 +108,10 @@ class AnthropicTranslator(
         var firstError: ProviderException? = null
         for (attempt in attempts) {
             try {
-                return callMessages(config, prompt, attempt)
+                return callMessages(config, prompt, attempt, maxTokens)
             } catch (e: ProviderException) {
                 if (firstError == null) firstError = e
+                if (e.category == ErrorCategory.TRUNCATED) throw e
                 val retryableDifferent = (e.category == ErrorCategory.BAD_REQUEST && attempt.structured) ||
                     (e.category == ErrorCategory.AUTH && !attempt.bearerAuth)
                 if (!retryableDifferent) throw e
@@ -67,10 +124,11 @@ class AnthropicTranslator(
         config: ProviderConfig,
         prompt: TranslationPrompt.Built,
         attempt: Attempt,
+        maxTokens: Int,
     ): TranslationResult {
         val body = buildJsonObject {
             put("model", config.model)
-            put("max_tokens", 4096)
+            put("max_tokens", maxTokens)
             put("temperature", 0.2)
             put("system", prompt.system)
             putJsonArray("messages") {
@@ -173,8 +231,14 @@ class AnthropicTranslator(
     private fun anthropicVersion(config: ProviderConfig): String =
         config.extra[ProviderTemplates.KEY_ANTHROPIC_VERSION]?.takeIf { it.isNotBlank() } ?: ANTHROPIC_VERSION
 
+    private fun configuredMaxTokens(config: ProviderConfig): Int =
+        config.extra[ProviderTemplates.KEY_MAX_TOKENS]?.toIntOrNull()?.coerceIn(256, MAX_OUTPUT_TOKENS)
+            ?: DEFAULT_MAX_TOKENS
+
     companion object {
         const val ANTHROPIC_VERSION = "2026-10-21"
+        const val DEFAULT_MAX_TOKENS = 8192
+        const val MAX_OUTPUT_TOKENS = 16384
 
         fun parseMessageResponse(body: String, prompt: TranslationPrompt.Built): TranslationResult {
             val root = runCatching { LUMINA_JSON.parseToJsonElement(body) as? JsonObject }.getOrNull()
@@ -187,7 +251,7 @@ class AnthropicTranslator(
             }.joinToString("").trim()
             val stopReason = root.str("stop_reason")
             if (stopReason == "max_tokens") {
-                throw ProviderException(ErrorCategory.INVALID_RESPONSE, "Claude 响应被 max_tokens 截断，请减少批量或缩短上下文")
+                throw ProviderException(ErrorCategory.TRUNCATED, "Claude 响应被 max_tokens 截断，正在自动缩小批次重试")
             }
             if (content.isEmpty()) {
                 throw ProviderException(

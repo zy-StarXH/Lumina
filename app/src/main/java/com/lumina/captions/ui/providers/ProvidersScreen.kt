@@ -35,7 +35,9 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Translate
@@ -67,8 +69,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lumina.captions.domain.model.Adapters
 import com.lumina.captions.domain.model.AiKind
 import com.lumina.captions.domain.model.ConnectionTestResult
+import com.lumina.captions.domain.model.LocalAsrModels
 import com.lumina.captions.domain.model.ProviderConfig
 import com.lumina.captions.domain.model.ProviderTemplates
+import com.lumina.captions.provider.asr.local.LocalModelPhase
+import com.lumina.captions.provider.asr.local.LocalModelState
 import com.lumina.captions.provider.translate.AnthropicTranslator
 import com.lumina.captions.ui.components.BannerMessage
 import com.lumina.captions.ui.components.BannerSeverity
@@ -78,6 +83,7 @@ import com.lumina.captions.ui.components.GlassCard
 import com.lumina.captions.ui.components.GlassChip
 import com.lumina.captions.ui.components.GlassDialog
 import com.lumina.captions.ui.components.GlassIconButton
+import com.lumina.captions.ui.components.GlassProgressBar
 import com.lumina.captions.ui.components.GlassSelectField
 import com.lumina.captions.ui.components.GlassTextField
 import com.lumina.captions.ui.components.LuminaTopBar
@@ -87,6 +93,7 @@ import com.lumina.captions.ui.components.ToggleRow
 import com.lumina.captions.ui.theme.LocalLuminaExtra
 import com.lumina.captions.ui.theme.LocalReduceMotion
 import com.lumina.captions.ui.theme.LuminaTheme
+import com.lumina.captions.util.formatBytes
 
 @Composable
 fun ProvidersScreen(
@@ -97,6 +104,7 @@ fun ProvidersScreen(
     val testingIds by viewModel.testingIds.collectAsStateWithLifecycle()
     val testResults by viewModel.testResults.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val localModels by viewModel.localModels.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val extra = LocalLuminaExtra.current
@@ -249,6 +257,7 @@ fun ProvidersScreen(
                     provider = selected,
                     testing = selected.id in testingIds,
                     testResult = testResults[selected.id],
+                    localState = if (selected.isLocal) localModels[selected.model] else null,
                     onActivate = { viewModel.activate(selected) },
                     onTest = { viewModel.testSavedProvider(selected) },
                     onEdit = {
@@ -260,8 +269,29 @@ fun ProvidersScreen(
                 )
             }
 
+            if (selectedKind == AiKind.ASR) {
+                SectionTitle(
+                    title = "本地语音识别模型",
+                    subtitle = "任选一个下载并安装 · 完全离线运行 · 无需 API Key",
+                )
+                LocalModelsCard(
+                    states = localModels,
+                    providers = providers,
+                    onInstall = { modelId -> viewModel.installLocalModel(modelId) },
+                    onUse = { modelId ->
+                        selectedId = providers.firstOrNull { it.isLocal && it.model == modelId }?.id ?: selectedId
+                        viewModel.activateLocalModel(modelId)
+                    },
+                    onDelete = { modelId -> viewModel.deleteLocalModel(modelId) },
+                )
+                BannerMessage(
+                    text = "模型来自 sherpa-onnx 官方发布页，下载后校验 SHA-256 并解压到应用私有目录，不会上传音频或模型。SenseVoice 适用 FunASR 模型许可 1.1，Whisper 适用 MIT；商用分发前请确认模型许可。",
+                    severity = BannerSeverity.Info,
+                )
+            }
+
             BannerMessage(
-                text = "识别与翻译可自由组合；一个 Key 可同时配置 ASR 与翻译。所有请求强制 HTTPS，API Key 仅由 Android Keystore 加密保存。",
+                text = "识别与翻译可自由组合；一个 Key 可同时配置 ASR 与翻译。云端请求强制 HTTPS，API Key 仅由 Android Keystore 加密保存；本地模型不发起网络请求。",
                 severity = BannerSeverity.Info,
             )
         }
@@ -282,8 +312,13 @@ fun ProvidersScreen(
             Text("删除服务配置", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
             Spacer(Modifier.height(10.dp))
             Text(
-                "将删除「${provider.name}」及其加密保存的 API Key" +
-                    if (provider.isActive) "。当前正在使用该服务，删除后会自动切回离线演示模式。" else "。",
+                if (provider.isLocal) {
+                    "将删除本地识别配置「${provider.name}」（不会删除已下载的模型文件）" +
+                        if (provider.isActive) "。当前正在使用该服务，删除后会自动切回离线演示模式。" else "。"
+                } else {
+                    "将删除「${provider.name}」及其加密保存的 API Key" +
+                        if (provider.isActive) "。当前正在使用该服务，删除后会自动切回离线演示模式。" else "。"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -315,6 +350,7 @@ private fun ProviderDetailCard(
     provider: ProviderConfig,
     testing: Boolean,
     testResult: ConnectionTestResult?,
+    localState: LocalModelState?,
     onActivate: () -> Unit,
     onTest: () -> Unit,
     onEdit: () -> Unit,
@@ -322,6 +358,9 @@ private fun ProviderDetailCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val extra = LocalLuminaExtra.current
+    val localModel = if (provider.isLocal) LocalAsrModels.byId(provider.model) else null
+    val localInstalled = localState?.phase == LocalModelPhase.INSTALLED
+    val canStart = !provider.isLocal || localInstalled
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -337,6 +376,7 @@ private fun ProviderDetailCard(
             ) {
                 Icon(
                     imageVector = when {
+                        provider.isLocal -> Icons.Rounded.Memory
                         provider.builtInDemo -> Icons.Rounded.AutoAwesome
                         provider.kind == AiKind.ASR -> Icons.Rounded.Mic
                         else -> Icons.Rounded.Translate
@@ -364,7 +404,7 @@ private fun ProviderDetailCard(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    Adapters.label(provider.adapter) + " · " + provider.model,
+                    Adapters.label(provider.adapter) + " · " + (localModel?.name ?: provider.model),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
@@ -374,17 +414,43 @@ private fun ProviderDetailCard(
         }
 
         Spacer(Modifier.height(14.dp))
-        DetailRow("接口地址", if (provider.builtInDemo) "本地离线演示 · 不发起网络请求" else provider.baseUrl.ifBlank { "未填写 Base URL" })
-        DetailRow("模型", provider.model.ifBlank { "—" })
         DetailRow(
-            "密钥状态",
+            "运行方式",
+            when {
+                provider.builtInDemo -> "内置离线演示 · 不发起网络请求"
+                provider.isLocal -> "本机离线推理 · 不发起网络请求"
+                else -> provider.baseUrl.ifBlank { "未填写 Base URL" }
+            },
+        )
+        DetailRow("模型", localModel?.name ?: provider.model.ifBlank { "—" })
+        DetailRow(
+            if (provider.isLocal) "模型 / 密钥" else "密钥状态",
             when {
                 provider.builtInDemo -> "内置词库，无需 API Key"
+                provider.isLocal -> when (localState?.phase) {
+                    LocalModelPhase.INSTALLED -> "已安装 · 无需 API Key"
+                    LocalModelPhase.DOWNLOADING -> "下载中 ${(localState.progress * 100).toInt()}% · 完成后可启用"
+                    LocalModelPhase.EXTRACTING -> "正在解压 · 完成后可启用"
+                    LocalModelPhase.FAILED -> "下载失败 · 请在下方重试"
+                    else -> "尚未安装 · 请在下方本地语音识别模型下载"
+                }
                 provider.apiKey.isNotBlank() -> "已由 Keystore 加密保存"
                 else -> "尚未填写 API Key"
             },
-            valueColor = if (!provider.builtInDemo && provider.apiKey.isBlank()) colors.error else colors.onSurface,
+            valueColor = when {
+                provider.isLocal && !localInstalled -> extra.warning
+                provider.requiresApiKey && provider.apiKey.isBlank() -> colors.error
+                else -> colors.onSurface
+            },
         )
+        if (provider.isLocal && !localInstalled) {
+            Text(
+                "请先在下方「本地语音识别模型」下载并安装所选模型，再启用此配置。",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         if (provider.backupProviderId != null) {
             DetailRow("备用服务", "主服务重试失败后自动切换（ID ${provider.backupProviderId}）")
         }
@@ -429,6 +495,7 @@ private fun ProviderDetailCard(
                     onClick = onActivate,
                     leadingIcon = Icons.Rounded.CheckCircle,
                     style = GlassButtonStyle.Primary,
+                    enabled = canStart,
                     height = 38.dp,
                 )
             }
@@ -439,6 +506,7 @@ private fun ProviderDetailCard(
                     leadingIcon = Icons.Rounded.NetworkCheck,
                     style = GlassButtonStyle.Secondary,
                     loading = testing,
+                    enabled = canStart,
                     height = 38.dp,
                 )
                 GlassButton(
@@ -455,6 +523,154 @@ private fun ProviderDetailCard(
                     style = GlassButtonStyle.Danger,
                     height = 38.dp,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalModelsCard(
+    states: Map<String, LocalModelState>,
+    providers: List<ProviderConfig>,
+    onInstall: (String) -> Unit,
+    onUse: (String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val extra = LocalLuminaExtra.current
+    val anyBusy = states.values.any { it.isBusy }
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        LocalAsrModels.all.forEachIndexed { index, model ->
+            if (index > 0) {
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(0.8.dp)
+                        .background(colors.onSurface.copy(alpha = 0.08f))
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            val state = states[model.id] ?: LocalModelState()
+            val active = providers.any { it.isActive && it.isLocal && it.model == model.id }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                model.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (model.recommended) {
+                                Spacer(Modifier.width(6.dp))
+                                GlassChip(text = "推荐", selected = false, accent = extra.success, leadingDot = true)
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "${model.languagesLabel} · 下载约 ${model.downloadLabel} · 占用约 ${formatBytes(model.extractedSizeBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    if (active) {
+                        Spacer(Modifier.width(8.dp))
+                        GlassChip(text = "使用中", selected = true, accent = extra.success, leadingDot = true)
+                    }
+                }
+                Text(
+                    model.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    lineHeight = 17.sp,
+                )
+                when (state.phase) {
+                    LocalModelPhase.INSTALLED -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (!active) {
+                                GlassButton(
+                                    text = "使用此模型",
+                                    onClick = { onUse(model.id) },
+                                    leadingIcon = Icons.Rounded.CheckCircle,
+                                    style = GlassButtonStyle.Primary,
+                                    height = 36.dp,
+                                )
+                                GlassButton(
+                                    text = "删除",
+                                    onClick = { onDelete(model.id) },
+                                    leadingIcon = Icons.Rounded.DeleteOutline,
+                                    style = GlassButtonStyle.Danger,
+                                    height = 36.dp,
+                                )
+                            } else {
+                                Text(
+                                    "已安装并作为当前本地识别服务使用",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = extra.success,
+                                )
+                            }
+                        }
+                    }
+                    LocalModelPhase.DOWNLOADING -> {
+                        val progress = state.progress.coerceIn(0f, 1f)
+                        GlassProgressBar(
+                            progress = progress,
+                            height = 6.dp,
+                            colorStart = colors.onSurface,
+                        )
+                        Text(
+                            "正在下载 ${(progress * 100).toInt()}% · ${state.downloadedBytes / 1_000_000} MB / ${state.totalBytes / 1_000_000} MB",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    LocalModelPhase.EXTRACTING -> {
+                        GlassProgressBar(progress = 1f, height = 6.dp, colorStart = colors.onSurface)
+                        Text(
+                            "下载完成，正在校验 SHA-256 并解压模型文件…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    LocalModelPhase.FAILED -> {
+                        if (!state.error.isNullOrBlank()) {
+                            Text(
+                                "安装失败：${state.error}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.error,
+                            )
+                        }
+                        GlassButton(
+                            text = "重试下载",
+                            onClick = { onInstall(model.id) },
+                            leadingIcon = Icons.Rounded.Download,
+                            style = GlassButtonStyle.Tonal,
+                            enabled = !anyBusy,
+                            height = 36.dp,
+                        )
+                    }
+                    LocalModelPhase.NOT_INSTALLED -> {
+                        GlassButton(
+                            text = "下载并安装（${model.downloadLabel}）",
+                            onClick = { onInstall(model.id) },
+                            leadingIcon = Icons.Rounded.Download,
+                            style = GlassButtonStyle.Tonal,
+                            enabled = !anyBusy,
+                            height = 36.dp,
+                        )
+                    }
+                }
             }
         }
     }
@@ -507,6 +723,7 @@ private fun ProviderEditorDialog(
             Adapters.AZURE_FAST_ASR,
             Adapters.GOOGLE_V1_ASR,
             Adapters.ALIYUN_QWEN_ASR,
+            Adapters.LOCAL_SHERPA,
         )
     } else {
         listOf(Adapters.OPENAI_CHAT, Adapters.OPENCODE_GO_CHAT, Adapters.GEMINI_CHAT, Adapters.ANTHROPIC_CHAT)
@@ -533,13 +750,19 @@ private fun ProviderEditorDialog(
     var concurrencyText by remember(initial) { mutableStateOf(initial.maxConcurrency.toString()) }
     var retriesText by remember(initial) { mutableStateOf(initial.maxRetries.toString()) }
     var segmentText by remember(initial) { mutableStateOf(initial.audioSegmentSeconds.toString()) }
-    var maxTokensText by remember(initial) { mutableStateOf(initial.extra[ProviderTemplates.KEY_MAX_TOKENS] ?: "2048") }
+    var maxTokensText by remember(initial) {
+        mutableStateOf(
+            initial.extra[ProviderTemplates.KEY_MAX_TOKENS]
+                ?: if (initial.adapter == Adapters.ANTHROPIC_CHAT) AnthropicTranslator.DEFAULT_MAX_TOKENS.toString() else "2048"
+        )
+    }
     var audioCostText by remember(initial) { mutableStateOf(initial.audioCostPerMinute.formatted()) }
     var inputCostText by remember(initial) { mutableStateOf(initial.inputCostPerMillion.formatted()) }
     var outputCostText by remember(initial) { mutableStateOf(initial.outputCostPerMillion.formatted()) }
     var showAdvanced by remember { mutableStateOf(false) }
     var apiKeyVisible by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
+    val isLocal = adapter == Adapters.LOCAL_SHERPA
 
     val chevron by animateFloatAsState(
         targetValue = if (showAdvanced) 180f else 0f,
@@ -584,7 +807,8 @@ private fun ProviderEditorDialog(
             concurrencyText = cfg.maxConcurrency.toString()
             retriesText = cfg.maxRetries.toString()
             segmentText = cfg.audioSegmentSeconds.toString()
-            maxTokensText = cfg.extra[ProviderTemplates.KEY_MAX_TOKENS] ?: "2048"
+            maxTokensText = cfg.extra[ProviderTemplates.KEY_MAX_TOKENS]
+                ?: if (cfg.adapter == Adapters.ANTHROPIC_CHAT) AnthropicTranslator.DEFAULT_MAX_TOKENS.toString() else "2048"
             audioCostText = "0"
             inputCostText = "0"
             outputCostText = "0"
@@ -639,13 +863,31 @@ private fun ProviderEditorDialog(
         if (adapter == Adapters.ANTHROPIC_CHAT) {
             nowExtras[ProviderTemplates.KEY_ANTHROPIC_VERSION] =
                 extras[ProviderTemplates.KEY_ANTHROPIC_VERSION]?.takeIf { it.isNotBlank() } ?: AnthropicTranslator.ANTHROPIC_VERSION
+            val maxTokens = maxTokensText.trim().toIntOrNull()
+            if (maxTokens == null || maxTokens !in 256..AnthropicTranslator.MAX_OUTPUT_TOKENS) {
+                localError = "Claude 最大输出 tokens 需为 256–${AnthropicTranslator.MAX_OUTPUT_TOKENS} 之间的整数"
+                return null
+            }
+            nowExtras[ProviderTemplates.KEY_MAX_TOKENS] = maxTokens.toString()
+        }
+        if (adapter == Adapters.LOCAL_SHERPA) {
+            if (LocalAsrModels.byId(model.trim()) == null) {
+                localError = "请选择有效的本地识别模型"
+                return null
+            }
         }
         val validBackup = backupId?.takeIf { id -> allProviders.any { it.id == id && it.kind == kind && !it.builtInDemo } }
         return initial.copy(
             name = name.trim(),
             adapter = adapter,
-            baseUrl = baseUrl.trim().trimEnd('/'),
-            model = model.trim().ifBlank { if (adapter == Adapters.AZURE_FAST_ASR) "fast-transcription" else "" },
+            baseUrl = if (adapter == Adapters.LOCAL_SHERPA) ProviderTemplates.LOCAL_BASE_URL else baseUrl.trim().trimEnd('/'),
+            model = model.trim().ifBlank {
+                when (adapter) {
+                    Adapters.AZURE_FAST_ASR -> "fast-transcription"
+                    Adapters.LOCAL_SHERPA -> LocalAsrModels.DEFAULT_ID
+                    else -> ""
+                }
+            },
             apiKey = apiKey.trim(),
             prompt = prompt.trim(),
             timeoutSeconds = timeout ?: 90,
@@ -677,7 +919,11 @@ private fun ProviderEditorDialog(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (kind == AiKind.ASR) "语音识别 API 配置" else "字幕翻译 API 配置",
+                    when {
+                        kind == AiKind.ASR && isLocal -> "语音识别本地模型配置（离线运行）"
+                        kind == AiKind.ASR -> "语音识别 API 配置"
+                        else -> "字幕翻译 API 配置"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -727,91 +973,133 @@ private fun ProviderEditorDialog(
                 selectedText = Adapters.label(adapter),
                 options = adapterOptions.map { Adapters.label(it) },
                 onSelect = { index ->
-                    adapter = adapterOptions[index]
+                    val chosen = adapterOptions[index]
+                    val wasLocal = adapter == Adapters.LOCAL_SHERPA
+                    adapter = chosen
                     localError = null
+                    if (chosen == Adapters.LOCAL_SHERPA) {
+                        baseUrl = ProviderTemplates.LOCAL_BASE_URL
+                        if (LocalAsrModels.byId(model) == null) model = LocalAsrModels.DEFAULT_ID
+                        apiKey = ""
+                    } else if (wasLocal) {
+                        if (baseUrl == ProviderTemplates.LOCAL_BASE_URL) baseUrl = ""
+                        if (LocalAsrModels.byId(model) != null) model = ""
+                    }
+                    if (chosen == Adapters.ANTHROPIC_CHAT && maxTokensText == "2048") {
+                        maxTokensText = AnthropicTranslator.DEFAULT_MAX_TOKENS.toString()
+                    }
                 },
                 enabled = !editorState.saving,
             )
-            GlassTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it; localError = null },
-                label = "Base URL",
-                placeholder = "https://api.example.com/v1",
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !editorState.saving,
-                supportingText = when (adapter) {
-                    Adapters.AZURE_FAST_ASR -> "请填写资源自定义域名，如 https://你的资源名.cognitiveservices.azure.com（替换模板中的 YOUR-RESOURCE）"
-                    Adapters.DEEPSEEK_ASR -> "默认 https://api.deepseek.com（也可填 .../v1，适配器会自动拼接 /tools/asr）"
-                    Adapters.GOOGLE_V1_ASR -> "默认 https://speech.googleapis.com"
-                    Adapters.ANTHROPIC_CHAT -> "默认 https://api.anthropic.com"
-                    Adapters.OPENCODE_GO_CHAT -> "默认 https://opencode.ai/inference/go/openai/v1（填 .../inference/go 也会自动补全）"
-                    Adapters.GEMINI_CHAT -> "默认 https://generativelanguage.googleapis.com"
-                    else -> "必须为 https:// 开头；OpenAI 兼容服务通常以 /v1 结尾"
-                },
-            )
-            GlassTextField(
-                value = model,
-                onValueChange = { model = it; localError = null },
-                label = "模型 ID",
-                placeholder = if (kind == AiKind.ASR) "如 whisper-large-v3-turbo" else "如 deepseek-flash",
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !editorState.saving,
-                supportingText = when (adapter) {
-                    Adapters.AZURE_FAST_ASR -> "Azure 快速转录不使用模型字段，保留默认值即可"
-                    Adapters.DEEPSEEK_ASR -> "DeepSeek ASR 接口不使用模型字段（无 model 参数），保留默认值即可"
-                    else -> null
-                },
-            )
-            if (adapter != Adapters.AZURE_FAST_ASR && adapter != Adapters.DEEPSEEK_ASR) {
-                GlassButton(
-                    text = "获取模型列表",
-                    onClick = { buildConfig()?.let { viewModel.fetchModels(it) } ?: localError?.let { } },
-                    style = GlassButtonStyle.Tonal,
-                    loading = editorState.loadingModels,
-                    leadingIcon = Icons.Rounded.AutoAwesome,
-                    enabled = !editorState.saving && baseUrl.startsWith("https://") && (apiKey.isNotBlank()),
-                    height = 40.dp,
+            if (isLocal) {
+                GlassSelectField(
+                    label = "本地识别模型",
+                    selectedText = LocalAsrModels.byId(model)?.name ?: "请选择本地模型",
+                    options = LocalAsrModels.all.map { it.name },
+                    onSelect = { index ->
+                        model = LocalAsrModels.all[index].id
+                        baseUrl = ProviderTemplates.LOCAL_BASE_URL
+                        localError = null
+                    },
+                    enabled = !editorState.saving,
                 )
-                if (editorState.modelError != null) {
-                    Text(editorState.modelError ?: "", style = MaterialTheme.typography.labelSmall, color = colors.error)
-                }
-                if (editorState.models.isNotEmpty()) {
+                val selectedLocalModel = LocalAsrModels.byId(model)
+                if (selectedLocalModel != null) {
                     Text(
-                        "点击选择模型（共 ${editorState.models.size} 个）：",
+                        selectedLocalModel.description + " 下载约 ${selectedLocalModel.downloadLabel}；" +
+                            "需先在「AI 服务 → 本地语音识别模型」下载安装后才能启用。",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        editorState.models.take(18).forEach { item ->
-                            GlassChip(
-                                text = item.take(34),
-                                selected = item == model,
-                                onClick = { model = item },
-                            )
+                } else {
+                    Text(
+                        "本地模型需先在「AI 服务 → 本地语音识别模型」下载安装；离线运行，无需 API Key。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            } else {
+                GlassTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it; localError = null },
+                    label = "Base URL",
+                    placeholder = "https://api.example.com/v1",
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !editorState.saving,
+                    supportingText = when (adapter) {
+                        Adapters.AZURE_FAST_ASR -> "请填写资源自定义域名，如 https://你的资源名.cognitiveservices.azure.com（替换模板中的 YOUR-RESOURCE）"
+                        Adapters.DEEPSEEK_ASR -> "默认 https://api.deepseek.com（也可填 .../v1，适配器会自动拼接 /tools/asr）"
+                        Adapters.GOOGLE_V1_ASR -> "默认 https://speech.googleapis.com"
+                        Adapters.ANTHROPIC_CHAT -> "默认 https://api.anthropic.com"
+                        Adapters.OPENCODE_GO_CHAT -> "默认 https://opencode.ai/inference/go/openai/v1（填 .../inference/go 也会自动补全）"
+                        Adapters.GEMINI_CHAT -> "默认 https://generativelanguage.googleapis.com"
+                        else -> "必须为 https:// 开头；OpenAI 兼容服务通常以 /v1 结尾"
+                    },
+                )
+                GlassTextField(
+                    value = model,
+                    onValueChange = { model = it; localError = null },
+                    label = "模型 ID",
+                    placeholder = if (kind == AiKind.ASR) "如 whisper-large-v3-turbo" else "如 deepseek-flash",
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !editorState.saving,
+                    supportingText = when (adapter) {
+                        Adapters.AZURE_FAST_ASR -> "Azure 快速转录不使用模型字段，保留默认值即可"
+                        Adapters.DEEPSEEK_ASR -> "DeepSeek ASR 接口不使用模型字段（无 model 参数），保留默认值即可"
+                        else -> null
+                    },
+                )
+                if (adapter != Adapters.AZURE_FAST_ASR && adapter != Adapters.DEEPSEEK_ASR) {
+                    GlassButton(
+                        text = "获取模型列表",
+                        onClick = { buildConfig()?.let { viewModel.fetchModels(it) } ?: localError?.let { } },
+                        style = GlassButtonStyle.Tonal,
+                        loading = editorState.loadingModels,
+                        leadingIcon = Icons.Rounded.AutoAwesome,
+                        enabled = !editorState.saving && baseUrl.startsWith("https://") && (apiKey.isNotBlank()),
+                        height = 40.dp,
+                    )
+                    if (editorState.modelError != null) {
+                        Text(editorState.modelError ?: "", style = MaterialTheme.typography.labelSmall, color = colors.error)
+                    }
+                    if (editorState.models.isNotEmpty()) {
+                        Text(
+                            "点击选择模型（共 ${editorState.models.size} 个）：",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            editorState.models.take(18).forEach { item ->
+                                GlassChip(
+                                    text = item.take(34),
+                                    selected = item == model,
+                                    onClick = { model = item },
+                                )
+                            }
                         }
                     }
                 }
+                GlassTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it; localError = null },
+                    label = "API Key",
+                    placeholder = "粘贴服务商 API Key（sk-…）",
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !editorState.saving,
+                    visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    supportingText = "使用 Android Keystore AES-256-GCM 加密保存；不写入数据库、日志或系统备份",
+                    trailingIcon = {
+                        Icon(
+                            imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (apiKeyVisible) "隐藏 API Key" else "显示 API Key",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable { apiKeyVisible = !apiKeyVisible }
+                                .padding(6.dp),
+                        )
+                    },
+                )
             }
-            GlassTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it; localError = null },
-                label = "API Key",
-                placeholder = "粘贴服务商 API Key（sk-…）",
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !editorState.saving,
-                visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                supportingText = "使用 Android Keystore AES-256-GCM 加密保存；不写入数据库、日志或系统备份",
-                trailingIcon = {
-                    Icon(
-                        imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (apiKeyVisible) "隐藏 API Key" else "显示 API Key",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier
-                            .clickable { apiKeyVisible = !apiKeyVisible }
-                            .padding(6.dp),
-                    )
-                },
-            )
 
             // Advanced settings
             Row(
@@ -944,6 +1232,13 @@ private fun ProviderEditorDialog(
                             color = colors.onSurfaceVariant,
                         )
                     }
+                    if (kind == AiKind.ASR && adapter == Adapters.LOCAL_SHERPA) {
+                        Text(
+                            "本地模型使用 sherpa-onnx 在本机 CPU 推理，音频不会离开设备；单次请求串行解码，建议最大并发保持 1。SenseVoice 支持中文/英语/日语/韩语/粤语，Whisper 支持约 99 种语言。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
                     if (kind == AiKind.TRANSLATION && (adapter == Adapters.OPENAI_CHAT || adapter == Adapters.OPENCODE_GO_CHAT)) {
                         val jsonMode = extras[ProviderTemplates.KEY_JSON_MODE]?.toBooleanStrictOrNull() ?: true
                         val tokenParam = extras[ProviderTemplates.KEY_MAX_TOKENS_PARAM] ?: "max_tokens"
@@ -991,6 +1286,15 @@ private fun ProviderEditorDialog(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !editorState.saving,
                             supportingText = "默认 2026-10-21；401 时会自动回退 Authorization: Bearer",
+                        )
+                        GlassTextField(
+                            value = maxTokensText,
+                            onValueChange = { value -> maxTokensText = value.filter { ch -> ch.isDigit() }.take(5) },
+                            label = "最大输出 tokens",
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !editorState.saving,
+                            supportingText = "默认 8192（256–16384）。视频批量翻译若仍被 max_tokens 截断，会自动拆分批次重试",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         )
                     }
                     if (kind == AiKind.TRANSLATION && adapter == Adapters.GEMINI_CHAT) {

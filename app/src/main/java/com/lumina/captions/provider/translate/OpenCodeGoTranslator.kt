@@ -51,7 +51,7 @@ class OpenCodeGoTranslator(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
-        const val USER_AGENT = "Lumina-Captions/1.1"
+        const val USER_AGENT = "Lumina-Captions/1.2"
         const val SESSION_HEADER = "lumina-captions-translation"
 
         /** Accepts the OpenAI-compatible base, or the shorter Go gateway roots from the docs. */

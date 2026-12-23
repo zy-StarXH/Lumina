@@ -1,8 +1,8 @@
-# 用户指南 & API 配置教程 — Lumina 字幕 v1.1.0
+# 用户指南 & API 配置教程 — Lumina 字幕 v1.2.0
 
 ## 1. 安装
 
-- 交付 APK：`dist/lumina-captions-v1.1.0.apk`（15.97 MB，Android 8.0+，目标 Android 16 / ColorOS 16；极简黑白界面）。
+- 交付 APK：`dist/lumina-captions-v1.2.0.apk`（约 46.4 MB，Android 8.0+，目标 Android 16 / ColorOS 16；极简黑白界面 + 本地离线 ASR 运行库；模型需按需下载）。
 - 当前交付包使用本地调试证书签名，适合直接安装体验；如需上架或长期分发，请用你自己的 release keystore 重新签名构建。
 - 安装时系统可能提示“未知来源应用”，按提示允许即可（不同 ColorOS 版本路径略有差异）。
 
@@ -48,6 +48,17 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 ## 4. AI 服务配置教程
 
 入口：首页右上角 ✨ 或 「AI 服务 → 管理」。页面顶部为「语音识别 / 翻译」分段控件，下方为「当前…服务」下拉栏 + 选中配置详情卡（接口地址、模型、密钥状态、启用/测试/编辑/删除）；点击「添加」创建新配置，点击下拉栏快速切换任一配置。
+
+### 4.0 本地离线识别（无需 API Key，v1.2.0 推荐先体验）
+
+1. 进入「AI 服务」→ 顶部保持「语音识别」分段 → 向下找到「本地语音识别模型」卡片。
+2. 选择一个模型 →「下载并安装」（保持网络与 App 在前台/后台运行，下载完成后会自动校验 SHA-256 并解压；进度条显示百分比与已下载 MB）：
+   - **SenseVoiceSmall（多语种 int8）**（推荐）：中/英/日/韩/粤，下载约 163 MB，占用约 228.5 MB；日语/中文精度高。
+   - **Whisper Tiny（多语种 int8）**：约 99 种语言，下载约 116 MB，占用约 98.8 MB；体积较小，实测英文准确度较好。
+   - **Whisper Base（多语种 int8）**：约 99 种语言，下载约 207 MB，占用约 153.2 MB；更慢、占用更大，本版未实测。
+3. 安装完成后点「使用此模型」→ 该模型立即成为当前本地识别服务；AI 服务详情卡显示「本地 · 使用中」，本机离线推理、不发起网络请求、无需 API Key，也不计费用/不受月消费上限影响。
+4. 之后实时字幕/视频字幕的识别会使用本地模型；字幕翻译仍可使用离线演示或 OpenCode Go / DeepSeek 等云端翻译。
+5. 管理：已安装未使用的模型可点「删除」释放空间；正在使用的模型需先切换到其他识别服务后才能删除。模型权重不在 APK 内；SenseVoice 适用 FunASR Model License 1.1（商用分发前请确认），Whisper 适用 MIT，sherpa-onnx 为 Apache-2.0。
 
 ### 4.1 通用步骤（以 DeepSeek ASR + OpenCode Go / DeepSeek 翻译为例，均已真实 API 实测）
 
@@ -232,6 +243,9 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 | 404 / `接口地址或模型不存在` | 检查 Base URL 不要包含 `/chat/completions` 或 `/audio/transcriptions`；确认模型 ID |
 | 400 / 请求参数被拒绝 | 阅读错误详情；尝试打开/关闭 JSON 模式、最小字段、改用正确 tokens 参数；查看 `docs/api_providers.md` |
 | 翻译 JSON 解析失败 | 多数模型会自动重试一次；若持续失败，关闭/开启 JSON 模式或更换模型（GLM-5.3+、DeepSeek、OpenAI、Gemini、Claude 支持较好） |
+| Claude 翻译报「响应被 max_tokens 截断」 | v1.2.0 已修复：默认 max_tokens 提高为 8192，且遇到截断会自动二分字幕批次并重试（单句上限自动翻倍至 16384）；在任务列表对原失败任务点「重试/断点续跑」即可只重试未翻译字幕。仍失败时在 AI 服务 → Claude 编辑 → 高级设置提高「最大输出 tokens」（最高 16384） |
+| 本地模型报 `tokens ... does not exist` / 加载失败 | v1.2.0 使用不带 AssetManager 的 `OfflineRecognizer` 从文件系统加载；若真机仍报错，先删除模型重新下载，确认应用私有目录可写且存储空间足够 |
+| 本地模型下载失败 / 一直 0% | 需要可访问 GitHub Releases 的网络；稍后点「重试下载」；检查存储空间（SenseVoice 解压约 239 MB） |
 | DeepSeek ASR 返回 400 / 413 | 仅支持 16-bit PCM WAV / Ogg Opus，单文件 ≤8 MiB、≤120 秒；Lumina 输出 16 kHz 单声道 PCM16 分片，默认 25 s 满足限制；若自定义分段请不超过 120 s |
 | DeepSeek ASR 返回 429 | 同时进行的请求超过账号上限（50 个）：降低最大并发或稍后重试；Lumina 会按 `Retry-After`/退避重试，主服务失败时切换备用服务 |
 | 视频任务卡在“处理中”很久 | 长视频提取较慢（尤其模拟器）；查看通知进度；若长时间无变化可取消后重试；确认未受 ColorOS 后台限制 |
@@ -246,14 +260,15 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 
 **已知问题**
 1. 未在 ColorOS 16 真机验证内部音频采集、后台保活与延迟；模拟器 `-no-audio` 下只能验证静音诊断。
-2. 已用真实 Key 验证 **DeepSeek ASR（英文 12.8 s 语音）+ DeepSeek 翻译（`deepseek-flash`）** 与 **OpenCode Go 翻译（`claude-haiku-5-5`，40 个模型可选，含术语表）** 的适配器与 App 后台任务链路；但日语/中文真实语音、实时音频直播链路、计费核对与其他服务商（Groq/OpenAI/Deepgram/Azure/Google/阿里云/Gemini/Claude/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow）尚未用有效 Key 实测。模型名与接口可能随服务商更新，请以模板/模型列表为准。
+2. 已用真实 Key 验证 **DeepSeek ASR（英文 12.8 s 语音）+ DeepSeek 翻译（`deepseek-flash`）** 与 **OpenCode Go 翻译（`claude-haiku-5-5`，40 个模型可选，含术语表）** 的适配器与 App 后台任务链路；v1.2.0 已在模拟器验证本地 SenseVoiceSmall / Whisper Tiny 下载安装与英文离线识别，但日语/中文真实语音、真机本地 RTF/功耗、实时音频直播链路、Claude 真实 Key 复测原失败视频、计费核对与其他服务商（Groq/OpenAI/Deepgram/Azure/Google/阿里云/Gemini/Claude/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow）尚未实测。模型名与接口可能随服务商更新，请以模板/模型列表为准。
 3. release 交付 APK 使用 debug keystore 签名；上架前请替换。
 4. UI 文案主要硬编码中文，`values-en` 仅覆盖应用名；完整英文界面为后续项。
 5. 实时识别采用分片 HTTP（非 WebSocket 流式）；延迟受服务商/网络影响，目标 1–3 s 需实测，不作保证。
 6. MKV/MOV 等格式的音频解码依赖设备系统解码器；不支持时给出明确错误。
 7. v1.0.0 构建时 `lintVitalRelease` 在本机耗时极长（约 12 小时）；v1.0.1 起已在 `app/build.gradle.kts` 将 `checkReleaseBuilds=false` 以使本地 release 构建约 1–2 分钟完成，lint 建议在 CI 单独执行。
-8. 端侧 ASR（SenseVoice/Whisper/sherpa-onnx）目前仅完成调研，见 `docs/on_device_asr.md`；尚未在 App 内提供离线模型下载/识别。
-8. 实时悬浮窗宽度缩放/锁定/点击穿透已实现，但尚未逐项在真机手势下验证；点击穿透时按系统要求整体透明度限制在 80%。
+8. v1.2.0 已集成 sherpa-onnx 2.0.4 + 3 个可下载离线模型（SenseVoiceSmall / Whisper Tiny / Whisper Base），在模拟器完成下载安装与 Whisper/SenseVoice 英文离线识别验证；真机 RTF/内存、日语真实语音与 Whisper Base 未测，实时识别仍是 VAD 分片离线解码而非真流式；Claude 截断修复仅通过 MockWebServer 单测，未用真实 Anthropic Key 复测。
+9. 实时悬浮窗宽度缩放/锁定/点击穿透已实现，但尚未逐项在真机手势下验证；点击穿透时按系统要求整体透明度限制在 80%。
+10. APK 因内置 arm64-v8a + x86_64 的 sherpa-onnx 原生运行库增至约 46 MB；模型权重不在包内、需另行下载（SenseVoice 约 163 MB，解压约 239 MB）。
 
 **后续计划**
 - 真机（OPPO Find X8 Ultra / ColorOS 16）完整验收与参数调优。

@@ -1,9 +1,9 @@
 {
   "project": "Lumina 字幕 (Lumina Captions)",
-  "versionName": "1.1.0",
-  "versionCode": 3,
+  "versionName": "1.2.0",
+  "versionCode": 4,
   "updatedAt": "2026-12-23",
-  "phase": "Phase 5 partial — v1.1.0 delivers minimal black/white Apple-like UI, dropdown-based ASR/translation provider switcher, native OpenCode Go translation (live + in-app verified), and on-device ASR research document; local ASR integration and real-device ColorOS validation remain pending",
+  "phase": "Phase 5 partial — v1.2.0 adds downloadable on-device ASR models (SenseVoiceSmall, Whisper Tiny, Whisper Base via sherpa-onnx 2.0.4) and fixes Claude max_tokens truncation by splitting batches; emulator debug/release local ASR verified; real-device and Claude live retest remain pending",
   "app": {
     "applicationId": "com.lumina.captions",
     "debugApplicationId": "com.lumina.captions.debug",
@@ -12,8 +12,9 @@
     "compileSdk": "36.1",
     "language": "Kotlin",
     "ui": "Jetpack Compose + Material 3 + minimal black/white Apple-inspired design",
-    "architecture": "Single app module with Clean Architecture packages (ui/domain/data/provider/audio/realtime/overlay/video) + MVVM",
-    "di": "Manual AppContainer (no Hilt)"
+    "architecture": "Single app module (ui/domain/data/provider/audio/realtime/overlay/video) + MVVM",
+    "di": "Manual AppContainer (no Hilt)",
+    "onDeviceRuntime": "sherpa-onnx 2.0.4 AAR trimmed to arm64-v8a + x86_64 (29.5 MB), Apache-2.0; Commons Compress 1.27.1 for tar.bz2 extraction; jniLibs useLegacyPackaging=true"
   },
   "environment": {
     "jdk": "OpenJDK 21.0.10 at D:\\andriod_studio\\jbr",
@@ -22,170 +23,151 @@
     "agp": "8.13.2",
     "kotlin": "2.1.21",
     "ksp": "2.1.21-2.0.1",
-    "emulatorAvd": "oppo_find_x8_ultra (emulator-5554, image android-37.2/google_apis_ps16k/x86_64, headless swiftshader, no-audio, portrait via user_rotation=1; physical screenshot 1440x3168)",
+    "emulatorAvd": "oppo_find_x8_ultra (emulator-5554, android-37.2/google_apis_ps16k/x86_64, headless swiftshader, no-audio, portrait via user_rotation=1, physical 1440x3168)",
     "physicalDeviceConnected": false,
     "realApiKeysAvailable": false
   },
   "deliverables": {
-    "apk": "dist/lumina-captions-v1.1.0.apk",
-    "apkSizeBytes": 15967070,
-    "apkSha256": "d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129",
+    "apk": "dist/lumina-captions-v1.2.0.apk",
+    "apkSizeBytes": 46442582,
+    "apkSha256": "7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120",
     "apkSigning": "APK Signature Scheme v2, debug keystore (local deliverable; replace for store release)",
-    "previousApk": "dist/lumina-captions-v1.0.1.apk",
-    "screenshots": "screenshots/ (13 curated v1.1.0 monochrome PNGs; 09/10 = real OpenCode Go validation)",
-    "exportedSrtSample": "testdata/exported-sample-30s.zh.srt",
+    "previousApks": ["dist/lumina-captions-v1.1.0.apk", "dist/lumina-captions-v1.0.1.apk"],
+    "onDeviceLib": "app/libs/sherpa-onnx-2.0.4-arm64-x86_64.aar",
+    "screenshots": "screenshots/ (18 monochrome PNGs; 11-14 = local ASR release validation, 15 = SenseVoiceSmall debug validation)",
     "docs": [
-      "AGENTS.md",
-      "README.md",
-      "PROGRESS.md",
-      "PROJECT_STATE.json",
-      "CHANGELOG.md",
-      "docs/architecture.md",
-      "docs/api_providers.md",
-      "docs/ui_design.md",
-      "docs/on_device_asr.md",
-      "docs/coloros_compatibility.md",
-      "docs/testing_report.md",
-      "docs/user_guide.md"
+      "AGENTS.md", "README.md", "PROGRESS.md", "PROJECT_STATE.json", "CHANGELOG.md",
+      "docs/architecture.md", "docs/api_providers.md", "docs/ui_design.md", "docs/on_device_asr.md",
+      "docs/coloros_compatibility.md", "docs/testing_report.md", "docs/user_guide.md"
     ]
   },
   "features": {
+    "localAsr": {
+      "status": "implemented and emulator-verified (debug + release)",
+      "adapters": ["local_sherpa"],
+      "models": [
+        {
+          "id": "sense_voice_small_int8",
+          "name": "SenseVoiceSmall (多语种 int8)",
+          "engine": "SENSE_VOICE",
+          "languages": "zh/en/ja/ko/yue",
+          "archiveUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+          "archiveBytes": 163002883,
+          "extractedBytes": 239549910,
+          "sha256": "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
+          "requiredFiles": ["model.int8.onnx", "tokens.txt", "LICENSE"],
+          "license": "FunASR Model License 1.1 (custom)",
+          "recommended": true
+        },
+        {
+          "id": "whisper_tiny_int8",
+          "name": "Whisper Tiny (多语种 int8)",
+          "engine": "WHISPER",
+          "languages": "~99 languages",
+          "archiveUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
+          "archiveBytes": 116204861,
+          "extractedBytes": 103609903,
+          "sha256": "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
+          "requiredFiles": ["tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt"],
+          "license": "MIT"
+        },
+        {
+          "id": "whisper_base_int8",
+          "name": "Whisper Base (多语种 int8)",
+          "engine": "WHISPER",
+          "languages": "~99 languages",
+          "archiveUrl": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.tar.bz2",
+          "archiveBytes": 207557382,
+          "extractedBytes": 160609290,
+          "sha256": "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de",
+          "requiredFiles": ["base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"],
+          "license": "MIT",
+          "tested": false
+        }
+      ],
+      "downloadManager": "LocalModelManager: OkHttp streaming, SHA-256 check, Commons Compress tar.bz2 whitelist extraction, progress/extract/failed/installed states, cache cleanup, uninstall guarded while active",
+      "provider": "LocalSherpaAsrProvider: serialized single-thread decode, one cached OfflineRecognizer, SenseVoice language mapping (auto empty), Whisper whisperCode, full-chunk segments, local model not required API key/HTTPS/cost/spend cap",
+      "ui": "AI services ASR tab LocalModelsCard + Local provider detail card; editor local adapter + model dropdown; seeded local templates idempotently added to existing DB",
+      "licenseNote": "SenseVoice FunASR Model License 1.1 requires attribution/name retention; review before commercial distribution"
+    },
+    "claudeFix": {
+      "issue": "Anthropic stop_reason=max_tokens failed 15:38 Japanese video translation at fixed max_tokens=4096",
+      "fix": "AnthropicTranslator default max_tokens 8192 (configurable 256-16384), recursive batch splitting with left-half context for right half, single-cue max_tokens doubling up to 16384, ErrorCategory.TRUNCATED; VideoProcessor.translateBatchAdaptive splits on TRUNCATED/INVALID_RESPONSE truncation messages for all providers",
+      "verified": "AnthropicTruncationTest 4/4 (MockWebServer); NOT live-retested with real Anthropic key"
+    },
     "realtime": [
-      "AudioPlaybackCapture internal audio (API 29+) via MediaProjection",
-      "Microphone fallback selected by user",
-      "Adaptive energy VAD with pre-roll, interim chunks, finalization, max-length split",
-      "Interim/final ASR pipeline with ordered finals and stale-result drop",
-      "Context-aware translation (last 5 lines), glossary, custom prompt",
-      "Foreground service + ongoing notification with pause/resume/stop",
-      "8.5s silence diagnostic with honest opt-out/DRM guidance",
-      "Minimal monochrome overlay capsule: drag, width resize, font/opacity/lines/theme (black/white/clear/dark gray), lock, click-through, floating ball, pause/resume, mode cycle, safe-area/rotation handling"
+      "AudioPlaybackCapture internal audio via MediaProjection; microphone fallback; adaptive VAD; chunked ASR/translation; foreground service; minimal monochrome Canvas overlay; silence diagnostic"
     ],
     "video": [
-      "SAF picker and ACTION_SEND share import",
-      "MediaExtractor/MediaCodec decode to 16kHz mono WAV chunks (10-60s, default 25s)",
-      "WorkManager dataSync foreground worker: queue, progress notification, pause, resume, cancel, retry, restart recovery",
-      "Bounded-concurrency ASR with idempotent per-chunk checkpoints",
-      "Batched context-aware translation with checkpointing",
-      "Editor: Media3 preview with caption overlay, search, inline edit, timecode validation, single-cue retranslate and retranscribe (AudioClipExtractor)",
-      "Export SRT/ASS/VTT/TXT/JSON x source/translation/bilingual via SAF create document"
+      "SAF/share import; MediaExtractor/MediaCodec 16 kHz WAV chunks; WorkManager dataSync queue; parallel ASR checkpoints; context translation with adaptive batch split; Media3 editor; single-cue retranslate/retranscribe; export 15 formats"
     ],
     "providers": {
-      "asrAdapters": [
-        "openai_asr (OpenAI/Groq/SiliconFlow/Custom)",
-        "deepseek_asr (POST https://api.deepseek.com/v1/tools/asr; multipart file only; 16-bit PCM WAV/Ogg Opus; <=8 MiB & <=120 s; auto language detection without language tag; no timestamps -> chunk-aligned; live-verified)",
-        "deepgram_asr",
-        "azure_fast_asr",
-        "google_v1_asr",
-        "aliyun_qwen_asr",
-        "mock_asr"
-      ],
-      "translationAdapters": [
-        "opencode_go_chat (https://opencode.ai/inference/go/openai/v1; OpenAI-compatible gateway; User-Agent Lumina-Captions/1.1 + x-opencode-session default headers; default template claude-haiku-5-5; live + in-app verified)",
-        "openai_chat (DeepSeek/OpenAI/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow/Custom)",
-        "gemini_chat",
-        "anthropic_chat",
-        "mock_translation"
-      ],
-      "ui": "Segmented ASR/Translation switch + provider dropdown + selected detail card; add/edit dialog retains templates and advanced options",
-      "gateway": [
-        "monthly spending cap",
-        "retry/backoff with Retry-After",
-        "primary/backup failover",
-        "HTTP and embedded error classification",
-        "usage and estimated cost accounting"
-      ],
-      "secrets": "Android Keystore AES-256-GCM, ciphertext in private SharedPreferences (v1:iv:ciphertext), excluded from backups"
-    },
-    "onDeviceAsrResearch": {
-      "status": "research only; not implemented in v1.1.0",
-      "document": "docs/on_device_asr.md",
-      "recommendedPhaseA": "sherpa-onnx 2.0.4 + SenseVoiceSmall int8 (2024-07-17) as downloadable offline AsrProvider",
-      "constraints": [
-        "sherpa-onnx official AAR 58.1 MB full ABI; arm64-only compressed .so ~13.9 MB; needs offline flavor or dynamic feature to keep ~16 MB base APK",
-        "SenseVoice int8 model archive 163 MB (extracted ~228 MB), downloaded at runtime not bundled",
-        "SenseVoice weights use FunASR custom model license 1.1 (attribution/model-name retention; legal review needed)",
-        "SenseVoice is non-streaming but has 60 ms token timestamps; keep VAD interim re-decode; publish local final source before async cloud translation"
-      ]
+      "asrAdapters": ["local_sherpa", "openai_asr", "deepseek_asr", "deepgram_asr", "azure_fast_asr", "google_v1_asr", "aliyun_qwen_asr", "mock_asr"],
+      "translationAdapters": ["opencode_go_chat", "openai_chat", "gemini_chat", "anthropic_chat", "mock_translation"],
+      "secrets": "Android Keystore AES-256-GCM; local providers require no API key"
     }
   },
   "verification": {
     "unitTests": {
       "offline": {
-        "total": 81,
-        "passed": 81,
+        "total": 89,
+        "passed": 89,
         "failed": 0,
-        "skipped": 0,
         "classes": {
-          "VadTest": 9,
-          "SubtitleFormatterTest": 10,
-          "DeepSeekAsrTest": 10,
-          "ProviderParsingTest": 16,
-          "TranslationParserTest": 13,
-          "ProviderHttpTest": 15,
-          "OpenCodeGoTest": 8
+          "VadTest": 9, "SubtitleFormatterTest": 10, "DeepSeekAsrTest": 10,
+          "ProviderParsingTest": 16, "TranslationParserTest": 13, "ProviderHttpTest": 15,
+          "OpenCodeGoTest": 8, "AnthropicTruncationTest": 4, "LocalAsrCatalogTest": 4
         }
       },
       "liveTemporary": {
         "total": 5,
         "passed": 5,
-        "failed": 0,
-        "note": "v1.1.0: 1 OpenCodeGoLiveTest (OPENCODE_API_KEY env; 40 models, testConnection 362 ms, claude-haiku-5-5 2-cue translation 1,062 ms, usage 541/80, glossary applied). v1.0.1: 4 DeepSeek live tests (DEEPSEEK_API_KEY env). Temporary test files and keys not committed."
+        "note": "1 OpenCodeGoLiveTest (v1.1.0; 40 models, 362 ms testConnection, 1,062 ms translation, 541/80 tokens) + 4 DeepSeek live tests (v1.0.1). Temporary files/keys not committed."
       },
-      "note": "Offline tests executed in an ASCII-path copy because Gradle test worker cannot load classes from the CJK workspace path; source unchanged."
+      "note": "Executed in ASCII-path copy D:/lumina_test_copy due to CJK path test worker limitation; copy removed after run."
     },
     "releaseBuild": {
       "status": "success",
-      "output": "app/build/outputs/apk/release/app-release.apk",
-      "versionCode": 3,
-      "versionName": "1.1.0",
-      "sizeBytes": 15967070,
-      "sha256": "d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129",
+      "versionCode": 4,
+      "versionName": "1.2.0",
+      "sizeBytes": 46442582,
+      "sha256": "7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120",
+      "signatureVerified": true,
       "debugReceiverLeaked": false,
       "realKeyLeaked": false,
-      "signatureVerified": true,
-      "note": "release lint disabled via lint { checkReleaseBuilds = false; abortOnError = false }; build ~1m45s."
+      "note": "AAR trimmed arm64+x86_64 29.5 MB; native libs compressed with useLegacyPackaging=true; build ~2m48s"
     },
     "emulatorVerified": [
-      "Release v1.1.0 install and cold launch; monochrome splash and home rendered",
-      "Providers page: segmented ASR/Translation switch, provider dropdown with full config list (10 ASR, 11 translation including OpenCode Go), selected detail card, demo hides test action",
-      "OpenCode Go in-app: edit template, type key, test connection returned 40 models (7,405 ms on slow emulator network), save & activate, key status encrypted in Keystore",
-      "Video: imported 12.8 s WAV (demo ASR + real OpenCode Go translation), background task completed with 2 Chinese cues translated by OpenCode Go (screenshots 09/10)",
-      "Realtime: RECORD_AUDIO/overlay/notification permissions, MediaProjection share-entire-screen consent, foreground service running, monochrome overlay attached and dragged, 8.5 s silence warning shown",
-      "Settings, video, realtime and providers pages rendered in monochrome dark theme",
-      "Cleanup: force-stopped app and pm clear com.lumina.captions after validation; removed pushed WAV from emulator; emulator shut down"
-    ],
-    "realApiTests": [
-      "OpenCode Go GET /inference/go/openai/v1/models with valid key: HTTP 200, 40 models including claude-haiku-5-5",
-      "OpenCode Go production adapter testConnection: ok, 362 ms",
-      "OpenCode Go production adapter translate claude-haiku-5-5: 2 cues en->zh with glossary Lumina->流光字幕, 1,062 ms, usage 541 in / 80 out, translations fluent and glossary applied",
-      "DeepSeek live tests (v1.0.1): ASR 12.8 s English WAV, deepseek-flash translation, glossary (records retained in CHANGELOG)",
-      "Groq /openai/v1/models with intentionally invalid API key returned 401 and mapped to auth error (v1.0.0)"
+      "debug: downloaded/installed SenseVoiceSmall (163 MB; SHA-256 verified; extracted 239.5 MB) and Whisper Tiny (116 MB); both recognized 12.8 s English WAV offline into a cue 00:00.0-00:12.8; models and local provider survive app restart",
+      "debug Whisper Tiny transcript: 'Hello everyone! Welcome to Lumina Captions! Today we are testing Deep Seek Speech Recognition with a Real Audio clip! Please enjoy the video!'",
+      "debug SenseVoiceSmall transcript: 'Hello, everyone. Welcome to Luminna captions. Today, we are testing deepse speech recognition with a real audio clip. Please enjoy the video.'",
+      "release v1.2.0: downloaded Whisper Tiny with progress UI -> SHA-256 -> extracted -> 'Use this model' -> active local provider -> imported WAV -> video task completed -> editor shows accurate English cue (screenshots 11-14); native libs load under legacy packaging",
+      "cleanup: pm clear release and debug packages; removed pushed WAVs; emulator shut down"
     ],
     "notVerified": [
-      "On-device ASR integration and real-device RTF/PSS measurements (research only)",
-      "Realtime/live caption path with real captured media audio and real API latency",
-      "OPPO Find X8 Ultra / ColorOS 16 physical-device permissions, background survival, lock-screen behavior",
-      "Other providers with valid keys: OpenAI/Groq ASR, Deepgram, Azure, Google, Aliyun, Gemini, Anthropic, Qwen, GLM, MiniMax, OpenRouter, SiliconFlow",
-      "Real Japanese/Chinese speech accuracy beyond TTS/demo corpora",
-      "30+ minute video, network interruption/recovery, real pause/resume race timing",
-      "Microphone capture quality"
+      "Claude real API retest of the failed 15:38 Japanese video (only MockWebServer unit tests)",
+      "Local ASR on physical OPPO Find X8 Ultra: RTF, RAM, thermal, battery; Whisper Base download/inference; real Japanese/Chinese/noisy audio; 10+ min continuous realtime session",
+      "ColorOS 16 physical device permissions/background survival/real internal audio capture and live latency",
+      "Other providers with valid keys (OpenAI/Groq ASR, Deepgram, Azure, Google, Aliyun, Gemini, Anthropic live, Qwen, GLM, MiniMax, OpenRouter, SiliconFlow)",
+      "30+ minute video, network interruption/recovery, pause/resume race, microphone quality"
     ]
   },
   "knownIssues": [
-    "Non-ASCII project path breaks Gradle unit-test worker classpath; use ASCII copy for tests",
-    "Emulator cold start 8-15s due to software GPU/no snapshot; emulator network testConnection took ~7.4s vs 362 ms direct JVM",
-    "Compose UI strings are mostly hardcoded Chinese; only app_name localized in values-en",
-    "No real-time WebSocket ASR; chunked near-real-time HTTP only; local SenseVoice integration pending",
-    "MKV/MOV audio decoding depends on device platform decoders",
-    "DeepSeek ASR limits: <=8 MiB and <=120 s per request, WAV 16-bit PCM or Ogg Opus only, max 50 in-progress requests (429)",
-    "Release APK is signed with the debug keystore for local delivery; replace before store distribution"
+    "APK grew to ~46.4 MB due to arm64-v8a + x86_64 sherpa-onnx native libraries (compressed); models are downloaded separately",
+    "SenseVoice model storage ~239.5 MB; download requires GitHub Releases network; no Wi-Fi-only/background resume download",
+    "SenseVoice weights are under FunASR custom Model License 1.1; commercial distribution needs license confirmation",
+    "Claude truncation fix lacks live API retest; VideoProcessor adaptive split only for truncation-like errors",
+    "Non-ASCII project path requires android.overridePathCheck=true; unit tests must run in ASCII-path copy",
+    "Emulator software CPU/network is slow (downloads ~1-2 MB/s; 12.8 s decode task including first model load ~10 s); real-device performance unmeasured",
+    "Offline ASR is chunked VAD + whole-chunk decode, not true streaming; Real-timePipeline final still waits for cloud translation before publishing bilingual final",
+    "Release APK is signed with debug keystore; replace before store distribution"
   ],
   "nextSteps": [
-    "Rotate OpenCode Go and DeepSeek API keys shared in chat; configure new keys on physical device",
-    "Decide on-android ASR Phase A: confirm SenseVoice FunASR license and offline flavor/dynamic feature packaging, then integrate sherpa-onnx 2.0.4 + LocalSenseVoiceProvider and change RealtimePipeline to publish local final source before async translation",
-    "Install dist/lumina-captions-v1.1.0.apk on OPPO Find X8 Ultra; verify ColorOS 16 permissions/background survival, real internal audio capture and live latency with OpenCode Go/DeepSeek",
-    "Validate other providers with valid keys and real Japanese/Chinese speech",
-    "Run 30-minute video, network interruption, pause/resume and multi-task tests",
-    "Optional: migrate strings to resources, add WebSocket/streaming ASR, subtitle burn-in export, replace debug signing config"
+    "Retest the original 15:38 Japanese video with the user's real Claude key after installing v1.2.0 (resume from checkpoint; batches auto-split on max_tokens)",
+    "Install dist/lumina-captions-v1.2.0.apk on OPPO Find X8 Ultra; measure local ASR RTF/RAM/thermal/battery and real internal audio capture/latency",
+    "Test real Japanese/Chinese audio, Whisper Base, and compare SenseVoiceSmall vs Whisper Tiny on device; decide default",
+    "Confirm SenseVoice FunASR license for commercial distribution; consider background/Wi-Fi-only download and model storage management",
+    "Validate remaining providers with valid keys, 30-minute video, network interruption and pause/resume races",
+    "Rotate API keys shared in chat (DeepSeek and OpenCode Go)"
   ]
 }

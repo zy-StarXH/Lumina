@@ -1,14 +1,14 @@
-# 测试与性能评估报告 — Lumina 字幕 v1.1.0
+# 测试与性能评估报告 — Lumina 字幕 v1.2.0
 
 - 测试周期：2026-12-21 ～ 2026-12-23
-- 测试对象：`dist/lumina-captions-v1.1.0.apk`（release，versionCode 3，versionName 1.1.0，15,967,070 bytes，SHA-256 `d0c286ce8afc958a21fec09f25c4fe043964d1defdd7f5a87fe6c1aafd3f9129`）；历史 `dist/lumina-captions-v1.0.1.apk`、v1.0.0 APK 与 debug 构建记录保留在第 4 节对应小节
-- 版本说明：**第 9 节为 v1.1.0 增量验证（极简黑白 UI、分段/下拉 AI 服务页、OpenCode Go 翻译、端侧 ASR 调研）**；第 2–4 节的 v1.0.1 DeepSeek 记录为历史验证，仍有效
+- 测试对象：`dist/lumina-captions-v1.2.0.apk`（release，versionCode 4，versionName 1.2.0，46,442,582 bytes，SHA-256 `7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120`）；历史 `v1.1.0`、`v1.0.1` 记录保留
+- 版本说明：**第 9 节为 v1.1.0 增量验证，第 10 节为 v1.2.0 增量验证（本地可下载 ASR 模型、Claude 截断修复）**；第 2–4 节 v1.0.1 记录为历史验证，仍有效
 - 测试环境：
   - 主机：Windows 11，JDK 21.0.10（`D:\andriod_studio\jbr`），Android SDK `D:\andriod_sdk`（Platform Android 16 API 36.1，Build-Tools 36.1.0/37.0.0，Platform-Tools 37.0.0）
   - 模拟器：**无真机连接**；AVD `oppo_find_x8_ultra`（`emulator-5554`，x86_64 16 KB page 镜像 `android-37.2/google_apis_ps16k`，Android 17 预览版，启动参数 `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072`，`user_rotation=1` 竖屏 1440×3168 @480 dpi）
   - 网络：模拟器可访问公网
   - 真实 API Key：用户提供的 DeepSeek Key（v1.0.1）与 OpenCode Go Key（v1.1.0）；均仅用于验证，未写入仓库/APK/文档/日志；验证后已清除模拟器应用数据；**建议用户轮换这两个 Key**
-- 证据目录：`screenshots/`（13 张，v1.1.0 极简黑白界面，含 OpenCode Go 验证 09/10）、`testdata/exported-sample-30s.zh.srt`、`testdata/deepseek_speech_en.wav`（忽略入库）。v1.0.1 旧霓虹截图已移除，保留在 git 历史。
+- 证据目录：`screenshots/`（18 张，含 v1.2.0 本地 ASR 验证 11–15）、`testdata/exported-sample-30s.zh.srt`、`testdata/deepseek_speech_en.wav`（忽略入库）。v1.0.1 旧霓虹截图已移除，保留在 git 历史。
 
 > **测试类别声明**：本报告严格区分 **JVM 离线单元测试 / 真实 DeepSeek API 测试 / 真实 Groq 错误路径测试 / 模拟器测试（release/debug） / 真机测试**。未执行的项目明确列为“未验证”，不声称通过。
 
@@ -18,11 +18,12 @@
 
 | 类别 | 范围 | 结果 |
 |---|---|---|
-| JVM 离线单元测试（Mock/纯逻辑） | VAD、字幕格式化、DeepSeek ASR 适配器、OpenCode Go 适配器、Provider 解析与错误分类、翻译 JSON 解析、HTTP 适配器合约（MockWebServer） | **81 / 81 通过**（v1.0.1 为 73 项；v1.1.0 新增 OpenCodeGoTest 8 项） |
+| JVM 离线单元测试（Mock/纯逻辑） | VAD、字幕格式化、DeepSeek ASR、OpenCode Go、Provider 解析/错误分类、翻译解析、HTTP 合约；v1.2.0 新增 Claude 截断 4 项与本地模型目录 4 项 | **89 / 89 通过**（v1.1.0 81；v1.0.1 73） |
 | 真实 OpenCode Go API 测试（live，v1.1.0） | 生产 `OpenCodeGoTranslator`：`/models`（40 个）、`testConnection`、`claude-haiku-5-5` 2 句 en→zh 含上下文/术语表 | **1 / 1 通过**（临时 live 测试不提交；Key 走 `OPENCODE_API_KEY`） |
 | 真实 DeepSeek API 测试（live，v1.0.1） | 生产 `DeepSeekAsrProvider`（连接探针 + 12.8 s 英文语音转写）、生产 `OpenAiCompatibleTranslator`（`deepseek-flash` 模型列表 + 翻译 + 术语表多句）、ASR→翻译组合 | **4 / 4 通过**（临时 live 测试，不提交；Key 走环境变量） |
 | 真实 API 错误路径 | Groq `/models` 无效 Key（401）；DeepSeek 错误端点探测（404 / 422） | **通过** |
-| 模拟器测试（release v1.1.0） | 安装启动、极简黑白首页/导航/设置/视频/实时、AI 服务分段+下拉+详情卡、OpenCode Go 配置/测试（40 模型）/启用、演示 ASR + OpenCode Go 视频翻译端到端、实时授权与黑白悬浮窗附着/拖动/静音提示 | **通过**（真机 / ColorOS 内部音频 / 直播真实 API 未测） |
+| 模拟器测试（release v1.2.0） | 下载/校验/解压 Whisper Tiny → 使用此模型 → 导入 WAV → 本地离线识别生成字幕（截图 11–14）；debug 构建同时验证 SenseVoiceSmall 与 Whisper Tiny 离线识别（截图 15） | **通过**（真机/Whisper Base/真实日语/Claude 真实复测未测） |
+| 模拟器测试（release v1.1.0，历史） | 安装启动、极简黑白首页/导航/设置/视频/实时、AI 服务分段+下拉+详情卡、OpenCode Go 配置/测试（40 模型）/启用、演示 ASR + OpenCode Go 视频翻译端到端、实时授权与黑白悬浮窗附着/拖动/静音提示 | **通过**（真机 / ColorOS 内部音频 / 直播真实 API 未测） |
 | 模拟器测试（release v1.0.1，历史） | 安装启动、权限引导、MediaProjection 授权、实时前台服务、悬浮窗、30 s 视频全流程与重启恢复、编辑/单句重处理、SRT 导出、DeepSeek ASR + 翻译真实端到端 | **通过** |
 | 模拟器测试（debug，v1.0.x 历史） | 实时字幕文本链路（合成语音分片 → 真实流水线 + 演示 Provider → 悬浮窗/预览）、跨 App 悬浮、浅色主题 | **通过**（仅 UI/管线，非真实 ASR） |
 | 真机测试（OPPO Find X8 Ultra / ColorOS 16） | — | **未执行（无真机）** |
@@ -30,7 +31,7 @@
 
 ---
 
-## 2. 离线 JVM 单元测试（v1.1.0：81 项；v1.0.1 时 73 项）
+## 2. 离线 JVM 单元测试（v1.2.0：89 项；v1.1.0：81；v1.0.1：73）
 
 运行方式：Gradle `:app:testDebugUnitTest`。因工程路径 `AI字幕` 含非 ASCII 字符，test worker 的 classpath 解码失败（`ClassNotFoundException`，与测试代码无关），故在 ASCII 路径副本运行：
 
@@ -49,11 +50,13 @@ export JAVA_HOME=/d/andriod_studio/jbr; export PATH="$JAVA_HOME/bin:$PATH"
 | `domain.subtitle.SubtitleFormatterTest` | 10 | ✅ | 时间格式（SRT/VTT/ASS/clock）、时间码解析、SRT 双语/跳过未译、VTT 头、ASS 样式与转义、TXT、JSON 三模式结构、时序排序/负时间裁剪、空导出 |
 | `provider.DeepSeekAsrTest`（v1.0.1 新增） | 10 | ✅ | Base URL 规范化（根 / `/v1` / 完整 `/v1/tools/asr`）；multipart **仅 `file`**（无 model/language/response_format/prompt）；响应解析与空文本/时长回退；>120 s 与 >8 MiB 本地拒绝且不发请求；静音探针 `testConnection` 成功与 401 失败；429 并发限流 Retry-After；非 JSON 响应 |
 | `provider.ProviderParsingTest` | 16 | ✅ | OpenAI verbose_json/纯文本/空/非 JSON、Deepgram utterances/words、Google resultEndTime、Azure 毫秒 phrases/combinedPhrases、阿里 Qwen 响应；HTTP 400/401/402/403/404/408/413/500/529 分类；429 限流 vs 配额（含中文“余额不足”/1113）；Retry-After 秒数与 HTTP-date；脱敏；200 内嵌错误（MiniMax、OpenRouter）；模型列表解析 |
+| `provider.translate.AnthropicTruncationTest`（v1.2.0 新增） | 4 | ✅ | 2 条字幕批次 `stop_reason=max_tokens` 触发二分翻译并合并 usage；右半批携带左半批原文/译文上下文；单句截断时 `max_tokens` 从 1024→2048 翻倍重试；配置上限读取/16384 截断；两次仍截断返回 `TRUNCATED` 错误分类 |
+| `domain.LocalAsrCatalogTest`（v1.2.0 新增） | 4 | ✅ | 至少 3 个模型/强制唯一 ID 与 URL；官方 SenseVoice/Whisper Tiny/Base SHA-256；本地 Provider 免 Key/免 HTTPS 且 `hasKey=true`；3 条本地模板覆盖目录模型并进入默认种子 |
 | `provider.translate.OpenCodeGoTest`（v1.1.0 新增） | 8 | ✅ | Base URL 规范化（空/根/`/openai`/`/openai/v1`/自定义代理）；`/inference/go/openai/v1/chat/completions` 路径；`Authorization` + 默认 `User-Agent`/`x-opencode-session` + `response_format`；用户自定义头覆盖；JSON 模式 400 回退；`/models` 解析与 `testConnection`；缺少 Key 本地拒绝；401 分类 |
 | `provider.translate.TranslationParserTest` | 13 | ✅ | 标准 translations 数组、markdown 围栏+说明、裸对象/字符串数组、id→text 映射、重编号对齐、单句纯文本/多句逐行回退、缺失/截断 JSON 报错、翻译提示词契约、auto 源语言 |
 | `provider.ProviderHttpTest`（MockWebServer） | 15 | ✅ | OpenAI 兼容翻译契约/usage、400 回退、`max_completion_tokens`、429 Retry-After、length 截断、200 内嵌错误；Gemini `systemInstruction`/`responseJsonSchema`/thought 过滤/MAX_TOKENS；Anthropic `output_config`/401→Bearer/400→去结构化；OpenAI ASR multipart 与降级、SiliconFlow 最小字段；Deepgram Token/原始 WAV/`language=multi`；Azure `2025-10-15`/`locales:[]` |
 
-**汇总**：v1.0.1 `OFFLINE_TOTAL 73 failures 0`；v1.1.0 `OFFLINE_TOTAL 81 failures 0 errors 0 skipped 0`（`BUILD SUCCESSFUL`，ASCII 副本 `D:/lumina_test_copy`）。
+**汇总**：v1.0.1 73 → v1.1.0 81 → **v1.2.0 89 failures 0 errors 0 skipped 0**（`BUILD SUCCESSFUL`，ASCII 副本 `D:/lumina_test_copy`）。
 
 ### 2.1 真实 DeepSeek live 测试（4 项，临时文件不提交）
 
@@ -268,3 +271,36 @@ OPENCODE_API_KEY='<runtime-only>' ./gradlew :app:testDebugUnitTest --tests '*Ope
 3. **OpenCode Go 翻译**：8 项离线单测 + 1 项 live（362 ms 连接、1,062 ms 翻译 2 句、40 模型、术语表生效）+ 模拟器 App 内配置/测试/启用/视频翻译端到端（2 条中文字幕，截图 09/10）。未验证真机延迟、余额/限流、其它模型逐项实测。
 4. **端侧 ASR 调研**：`docs/on_device_asr.md`（2026-12-23，129 行，带来源）完成 SenseVoiceSmall / Whisper / X-ASR / Moonshine / Zipformer / Vosk 等对比与接入建议；**未集成运行时/模型**，不作为已实现功能。
 5. **回归与构建**：离线单测 81/81；release APK 15,967,070 bytes，v2 签名通过，无 `DebugInjectReceiver`，无真实 Key；模拟器验证后 `pm clear com.lumina.captions`、移除测试 WAV 并关闭模拟器。
+
+---
+
+## 10. v1.2.0 增量验证（本地离线 ASR 与 Claude 截断修复）
+
+### 10.1 本地离线 ASR（模拟器）
+
+模型下载地址/SHA-256 见 `LocalAsrModels`（官方 GitHub release 资产，2026-12-23 核对）；下载在应用内完成，归档临时保存在 cache 后删除，解压文件位于 `files/local_asr_models/<id>/`。
+
+| 验证项 | 环境 | 结果 |
+|---|---|---|
+| 下载/校验/解压 SenseVoiceSmall（163,002,883 B，SHA-256 `7d1efa…f347e`） | debug 模拟器 | ✅ 进度 1→99% → “校验 SHA-256 并解压” → 安装完成；解压得到 `model.int8.onnx` 239,233,841 B、`tokens.txt` 315,894 B、`LICENSE` 71 B（总 239,549,910 B） |
+| 下载/校验/解压 Whisper Tiny（116,204,861 B，SHA-256 `c46116…66b1`） | debug 与 release 模拟器 | ✅ 两处均成功；`tiny-encoder.int8.onnx` 12,937,772 B、`tiny-decoder.int8.onnx` 89,855,401 B、`tiny-tokens.txt` 816,730 B（总 103,609,903 B） |
+| SenseVoiceSmall 离线识别 12.8 s 英文 WAV | debug 模拟器（视频任务） | ✅ 1 条字幕 `00:00.0–00:12.8`：`Hello, everyone. Welcome to Luminna captions. Today, we are testing deepse speech recognition with a real audio clip. Please enjoy the video.`（截图 15） |
+| Whisper Tiny 离线识别 12.8 s 英文 WAV | debug + release 模拟器（视频任务） | ✅ 1 条字幕 `00:00.0–00:12.8`：`Hello everyone! Welcome to Lumina Captions! Today we are testing Deep Seek Speech Recognition with a Real Audio clip! Please enjoy the video!`（release 截图 14） |
+| release 流程 | release v1.2.0 | ✅ AI 服务 ASR 分段显示本地模型卡片 → 下载 Whisper Tiny（截图 12）→ 安装 → “使用此模型” → 本地 Provider 使用中（截图 13）→ 导入 `lumina_rel.wav` → 任务完成 → 编辑器显示英文字幕 |
+| 重启/持久化 | debug 模拟器 | ✅ 重启后已下载模型与本地 Provider 激活状态保留；本地推理无需网络与 API Key |
+| 清理 | release/debug | ✅ `pm clear com.lumina.captions` / `pm clear com.lumina.captions.debug`；删除推送 WAV；关闭模拟器 |
+
+未测试：Whisper Base 推理、真机 RTF/RAM/发热/电量、真实日语/中文/嘈杂音频、连续 10 分钟实时字幕（`-no-audio` 模拟器无法提供真实内部音频）、下载中断续传/失败重试路径 UI、删除模型 UI（使用中禁止删除逻辑由代码实现但未逐项点测）。
+> 备注：模拟器为 x86_64 软件 CPU，12.8 s 音频首次任务（含模型加载）约 10 s 内完成，仅证明正确性，不代表真机速度。
+
+### 10.2 Claude `max_tokens` 截断修复（MockWebServer 单测）
+
+| 测试 | 验证点 | 结果 |
+|---|---|---|
+| `splitsBatchInHalfWhenClaudeTruncatesAndMergesUsage` | 2 条字幕首次 200 响应 `stop_reason=max_tokens`（请求 `max_tokens=8192`）→ 自动拆成 2 个单条请求；第 2 个请求只含第 1 条，第 3 个请求只含第 2 条且 context 包含第 1 条原文/译文；最终合并 2 条译文、usage 相加（130/26） | ✅ |
+| `singleCueBoostsMaxTokensOnceBeforeFailing` | 单条配置 `maxTokens=1024`，首次截断后第二次请求 `max_tokens=2048` 并成功 | ✅ |
+| `configuredMaxTokensIsRespectedAndCapped` | 配置 4096 被原样发送；超大配置被钳制到 16384 | ✅ |
+| `singleCueStillTruncatedAfterBoostReportsTruncatedError` | 单条在 8192 与翻倍后 16384 仍截断 → `ProviderException(TRUNCATED)`，错误信息提示当前上限 | ✅ |
+
+`VideoProcessor.translateBatchAdaptive` 对 `TRUNCATED` 以及 `INVALID_RESPONSE` 中含“截断 / max_tokens / finish_reason=length / 长度上限”的批量同样二分重试（逻辑代码审查 + 上述适配器测试；未单独构造 VideoProcessor 的 Android 单元测试）。
+**未验证**：用户原始 15:38 日语视频 / 真实 Anthropic API 复测尚未执行（仓库无 Anthropic Key）；修复仅由 MockWebServer 合约测试覆盖。

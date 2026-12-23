@@ -17,6 +17,7 @@ object Adapters {
     const val AZURE_FAST_ASR = "azure_fast_asr"
     const val GOOGLE_V1_ASR = "google_v1_asr"
     const val ALIYUN_QWEN_ASR = "aliyun_qwen_asr"
+    const val LOCAL_SHERPA = "local_sherpa"
     const val MOCK_ASR = "mock_asr"
 
     const val OPENAI_CHAT = "openai_chat"
@@ -32,6 +33,7 @@ object Adapters {
         AZURE_FAST_ASR -> "Azure 快速转录"
         GOOGLE_V1_ASR -> "Google Speech v1"
         ALIYUN_QWEN_ASR -> "阿里云百炼 Qwen-ASR"
+        LOCAL_SHERPA -> "本地离线识别（sherpa-onnx）"
         MOCK_ASR -> "内置演示 ASR（离线）"
         OPENAI_CHAT -> "OpenAI 兼容对话"
         OPENCODE_GO_CHAT -> "OpenCode Go 网关"
@@ -65,7 +67,13 @@ data class ProviderConfig(
     val extra: Map<String, String> = emptyMap(),
     val builtInDemo: Boolean = false,
 ) {
-    val hasKey: Boolean get() = apiKey.isNotBlank() || builtInDemo
+    /** On-device sherpa-onnx provider: no API key, HTTPS endpoint or cloud bill; needs a downloaded model. */
+    val isLocal: Boolean get() = adapter == Adapters.LOCAL_SHERPA
+
+    /** True when this provider can run without a user-supplied cloud API key. */
+    val requiresApiKey: Boolean get() = !builtInDemo && !isLocal
+
+    val hasKey: Boolean get() = apiKey.isNotBlank() || builtInDemo || isLocal
 }
 
 @Serializable

@@ -20,8 +20,8 @@ android {
         applicationId = "com.lumina.captions"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -58,6 +58,10 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Compress the on-device ASR native libraries; without this AGP stores ~80 MB uncompressed.
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/io.netty.versions.properties"
@@ -125,6 +129,9 @@ dependencies {
     implementation(libs.okhttp.sse)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.commons.compress)
+    // Offline ASR runtime (sherpa-onnx 2.0.4 trimmed to arm64-v8a + x86_64); models are downloaded in-app.
+    implementation(files("libs/sherpa-onnx-2.0.4-arm64-x86_64.aar"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

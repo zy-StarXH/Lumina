@@ -399,6 +399,7 @@ private fun ProviderSummaryRow(
         }
         val (statusText, dotColor) = when {
             provider == null -> "未配置" to colors.onSurfaceVariant
+            provider.isLocal -> "本地" to extra.info
             provider.builtInDemo -> "演示" to extra.warning
             provider.apiKey.isNotBlank() -> "已启用" to extra.success
             else -> "缺少 Key" to colors.error

@@ -23,6 +23,9 @@ interface ProviderDao {
     @Query("SELECT * FROM providers WHERE kind = :kind AND builtInDemo = 1 LIMIT 1")
     suspend fun getDemo(kind: String): ProviderEntity?
 
+    @Query("SELECT * FROM providers")
+    suspend fun getAll(): List<ProviderEntity>
+
     @Query("SELECT COUNT(*) FROM providers")
     suspend fun count(): Int
 

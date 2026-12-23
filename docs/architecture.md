@@ -233,3 +233,18 @@ interface TranslationProvider {
 - **悬浮窗**：`SubtitleOverlayView` 保留原有手势、控制按钮、安全区与控制器接口；仅替换 `palette()` 与 `onDraw`/`drawBall` 为纯色半透明填充 + 0.8dp 细边线，`OverlayConfig.accentHex` 默认值改为 `#FFFFFF` 且旧配置兼容（绘制忽略旧霓虹色）；`OverlayTheme` 枚举键不变，仅中文标签改为黑色/白色/透明/深灰。
 - **OpenCode Go**：作为独立 `TranslationProvider` 注册于 `TranslationRegistry`，不改变 `AiGateway`、`ProviderConfig` 结构或数据库 schema；`ProviderTemplates` 新增一条翻译模板；编辑页对 `OPENCODE_GO_CHAT` 复用 JSON/`max_tokens` 高级设置。
 - **端侧 ASR 规划**：详见 `docs/on_device_asr.md`；Phase A 将新增 `LocalSenseVoiceProvider`（`AsrProvider`）与可下载模型管理，并调整 `RealtimePipeline` 先发布本地 final 原文再异步补翻译；需要独立 offline flavor/dynamic feature 承载 sherpa-onnx AAR。
+
+## 10. v1.2.0 本地 ASR 与翻译截断恢复
+
+### 10.1 本地离线 ASR 子系统
+- **依赖与打包**：`app/libs/sherpa-onnx-2.0.4-arm64-x86_64.aar`（官方 2.0.4 裁剪掉 armeabi-v7a/x86，保留 arm64-v8a + x86_64 的 ONNX Runtime 与 sherpa JNI，29.5 MB，Apache-2.0）；`packaging.jniLibs.useLegacyPackaging=true` 将 `.so` 压缩进 APK（release 约 46.4 MB，否则未压缩约 100 MB+）。Commons Compress 1.27.1 仅用于 tar.bz2 解包。
+- **模型目录**：`domain/model/LocalAsrModels.kt` 定义 3 个可下载模型及其官方 URL、大小、SHA-256、必需文件白名单与许可；均为 int8 版本，避免解出 fp32 大权重。
+- **生命周期**：`AppContainer.localModelManager`（appScope 单例）负责 `filesDir/local_asr_models/<id>` 的下载、SHA-256 校验、解压、状态流与卸载（使用中禁止删除；下载/解压期间禁止并发安装）；`states: StateFlow<Map<String, LocalModelState>>` 驱动 AI 服务页卡片。
+- **Provider**：`LocalSherpaAsrProvider` 注册到 `AsrRegistry`（adapter `local_sherpa`）。使用 `Dispatchers.IO.limitedParallelism(1)` 串行调用原生 `OfflineRecognizer`；只缓存一个识别器（模型/语言变化时释放旧实例）；`OfflineRecognizer(config = config)` 必须省略 AssetManager 才从文件系统加载。SenseVoice 语言映射支持 `zh/en/ja/ko/yue/auto`，其余源语言报明确中文错误；Whisper 用 `Languages.whisperCode`（auto 为空即自动检测）。返回与分片等长的单段结果（与 DeepSeek ASR 对齐）。
+- **配置层兼容**：`ProviderConfig.isLocal`（adapter == local_sherpa）、`requiresApiKey`（非演示且非本地）、`hasKey`（含本地）。`ProviderRepository` 跳过本地 HTTPS 校验/密钥检查，`ProviderTemplates` 新增 3 条本地模板且 `ensureSeeded` 对旧库幂等补齐；`AiGateway` 对本地跳过 Key/HTTPS/费用/月限额，并允许作为主/备服务；`VideoProcessor` 解析 Provider 时使用 `hasKey`。
+- **UI**：`ProvidersScreen` ASR 分段渲染 `LocalModelsCard`（下载进度条、解压提示、失败重试、使用此模型/使用中/删除），本地 Provider 详情卡显示运行方式=本机离线推理、模型名、安装/密钥状态，未安装时禁用启用与测试；`ProviderEditorDialog` 支持选择本地适配器与模型（隐藏 Base URL/模型 ID/API Key/模型列表）。
+
+### 10.2 翻译截断恢复（Claude 与其他 Provider）
+- `AnthropicTranslator.translate` → `translateRecursive`：单次请求 `max_tokens` 取自 `extra["maxTokens"]`（默认 8192，限制到 256–16384）；捕获 `stop_reason=max_tokens`（`ErrorCategory.TRUNCATED`）后将 `request.items` 二分，右半批 `contextBefore/contextTranslations` 追加左半批原文/译文后递归翻译，合并 items 与 usage；单条仍截断且 `allowBoost` 时把上限翻倍（最高 16384，`allowBoost=false`）再试一次；仍失败抛出带当前上限的 `TRUNCATED` 提示。400 结构化输出/401 鉴权回退保持不变。
+- `VideoProcessor.translateBatchAdaptive`：每次 gateway 翻译前构造 16 条批次请求；若抛 `ProviderException` 且可拆分（`TRUNCATED`，或 `INVALID_RESPONSE` 信息包含“截断/max_tokens/finish_reason=length/长度上限”）且批大小 >1，则二分并各自带入上下文递归重试；否则向上抛出并保留检查点。已翻译字幕仍按 `isTranslated()` 跳过。
+- `ProviderErrors.kt` 新增 `ErrorCategory.TRUNCATED`；Anthropic 模板默认 `maxTokens=8192`，编辑对话框为 Anthropic 增加最大输出 tokens 字段。

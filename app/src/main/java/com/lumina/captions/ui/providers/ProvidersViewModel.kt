@@ -3,8 +3,12 @@ package com.lumina.captions.ui.providers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lumina.captions.di.AppContainer
+import com.lumina.captions.domain.model.Adapters
 import com.lumina.captions.domain.model.ConnectionTestResult
+import com.lumina.captions.domain.model.LocalAsrModels
 import com.lumina.captions.domain.model.ProviderConfig
+import com.lumina.captions.domain.model.ProviderTemplates
+import com.lumina.captions.provider.asr.local.LocalModelState
 import com.lumina.captions.provider.redactSecrets
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,11 +29,15 @@ data class ProviderEditorState(
     val finished: Boolean = false,
 )
 
-class ProvidersViewModel(container: AppContainer) : ViewModel() {
+class ProvidersViewModel(private val container: AppContainer) : ViewModel() {
     private val repository = container.providerRepository
     private val gateway = container.gateway
+    private val localModelManager = container.localModelManager
 
     val providers: StateFlow<List<ProviderConfig>> = repository.providers
+
+    /** Download/install state for each downloadable on-device ASR model. */
+    val localModels: StateFlow<Map<String, LocalModelState>> = localModelManager.states
 
     private val _editorState = MutableStateFlow(ProviderEditorState())
     val editorState: StateFlow<ProviderEditorState> = _editorState.asStateFlow()
@@ -45,6 +53,61 @@ class ProvidersViewModel(container: AppContainer) : ViewModel() {
 
     fun resetEditorState() {
         _editorState.value = ProviderEditorState()
+    }
+
+    fun installLocalModel(modelId: String) {
+        localModelManager.install(modelId)
+    }
+
+    /** Activates the local provider template that points at [modelId], creating it if missing. */
+    fun activateLocalModel(modelId: String) {
+        val model = LocalAsrModels.byId(modelId) ?: return
+        viewModelScope.launch {
+            try {
+                if (!localModelManager.isInstalled(model)) {
+                    _message.value = "请先下载并安装「${model.name}」"
+                    return@launch
+                }
+                val existing = repository.providers.value.firstOrNull {
+                    it.adapter == Adapters.LOCAL_SHERPA && it.model == modelId
+                } ?: run {
+                    val template = ProviderTemplates.localAsrTemplates.firstOrNull { it.model == modelId }
+                        ?: return@run null
+                    val newId = repository.save(ProviderTemplates.templateToConfig(template))
+                    repository.getById(newId)
+                }
+                if (existing == null) {
+                    _message.value = "无法创建本地识别配置"
+                    return@launch
+                }
+                repository.activate(existing.id)
+                _message.value = "已启用「${existing.name}」（离线运行，无网络请求）"
+            } catch (e: Exception) {
+                _message.value = redactSecrets(e.message ?: "启用本地模型失败").take(160)
+            }
+        }
+    }
+
+    fun deleteLocalModel(modelId: String) {
+        val model = LocalAsrModels.byId(modelId) ?: return
+        viewModelScope.launch {
+            val inUse = repository.providers.value.any {
+                it.isActive && it.adapter == Adapters.LOCAL_SHERPA && it.model == modelId
+            }
+            if (inUse) {
+                _message.value = "「${model.name}」正在使用中，请先启用其他识别服务后再删除"
+                return@launch
+            }
+            if (!localModelManager.isInstalled(model)) {
+                _message.value = "模型未安装"
+                return@launch
+            }
+            if (localModelManager.uninstall(modelId)) {
+                _message.value = "已删除本地模型「${model.name}」"
+            } else {
+                _message.value = "模型正在下载或解压，暂时无法删除"
+            }
+        }
     }
 
     fun testConnectionDraft(config: ProviderConfig) {
@@ -83,8 +146,11 @@ class ProvidersViewModel(container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _editorState.update { it.copy(saving = true, error = null) }
             try {
-                if (activate && !config.builtInDemo && config.apiKey.isBlank()) {
-                    throw IllegalArgumentException("请先填写 API Key，再保存并启用")
+                if (config.requiresApiKey && config.apiKey.isBlank()) {
+                    throw IllegalArgumentException("请先填写 API Key，再保存" + if (activate) "并启用" else "")
+                }
+                if (config.isLocal && !localModelManager.isInstalled(config.model)) {
+                    throw IllegalArgumentException("请先在本地模型列表下载安装所选模型")
                 }
                 val id = repository.save(config)
                 if (activate) repository.activate(id)
@@ -101,6 +167,10 @@ class ProvidersViewModel(container: AppContainer) : ViewModel() {
     fun activate(provider: ProviderConfig) {
         viewModelScope.launch {
             try {
+                if (provider.isLocal && !localModelManager.isInstalled(provider.model)) {
+                    _message.value = "请先下载并安装所选本地模型"
+                    return@launch
+                }
                 repository.activate(provider.id)
                 _message.value = "已启用「${provider.name}」"
             } catch (e: Exception) {

@@ -111,3 +111,20 @@
 
 - 移除：深浅渐变背景、径向光斑、Hero 光球、渐变标题文字（`BlendMode.SrcIn`）、玻璃折射光带、边缘高光渐变、按压光晕、彩色胶囊/卡片底色、霓虹悬浮窗调色板与扫光、`glassHighlight/glassShade` 光效使用、Launch 渐变图标。
 - 保留兼容 API：`LuminaTheme.extra`（`gradientStart/Mid/End` 变为单色，`onGradient` 为反色）、`GlassBrushes.cardTop/Bottom/border*/dialogSurface` 返回中性色、`GlassCard(glowColor=...)` 参数不破坏调用方。
+
+## 9. v1.2.0 本地模型卡片
+
+- **位置**：AI 服务页 →「语音识别」分段 → 详情卡下方分区「本地语音识别模型」（副标题「任选一个下载并安装 · 完全离线运行 · 无需 API Key」）。
+- **结构**：一张 22dp 圆角分组卡内按模型纵向排列，之间以 0.8dp 中性发丝分隔线分隔；每项包含：
+  - 标题行：模型名（titleSmall）+ 推荐 Chip（仅 SenseVoiceSmall）+ 使用中 Chip（当前激活本地 Provider 时）；
+  - 规格行：语言范围 · 下载约 X MB（十进制）· 占用约 Y MB（`formatBytes`）；
+  - 两行说明文字（bodySmall 次要文字）；
+  - 操作/状态区：
+    - 未安装：Tonal 按钮「下载并安装（X MB）」，任何模型下载中时禁用；
+    - 下载中：6dp 纯色进度条 +「正在下载 N% · D MB / T MB」；
+    - 解压中：满进度条 +「下载完成，正在校验 SHA-256 并解压模型文件…」；
+    - 失败：红色错误文字 + Tonal「重试下载」；
+    - 已安装未激活：Primary「使用此模型」+ Danger「删除」；
+    - 已安装并激活：绿色文字「已安装并作为当前本地识别服务使用」。
+- **本地 Provider 详情卡**：运行方式「本机离线推理 · 不发起网络请求」；模型显示本地模型名称；密钥状态按阶段显示「已安装 · 无需 API Key / 下载中 N% / 正在解压 / 下载失败 / 尚未安装」，未安装时在下方给出提示并禁用「启用」「测试连接」。
+- **编辑器**：选择本地适配器后隐藏 Base URL/模型 ID/API Key/模型列表按钮，显示「本地识别模型」下拉（3 个模型名）与说明。

@@ -2,6 +2,40 @@
 
 All notable changes to Lumina 字幕 are documented here. Format follows Keep a Changelog; versions use SemVer.
 
+## [1.2.0] — 2026-12-23
+
+### Added
+- **本地离线 ASR（3 个可选模型，按需下载/安装/使用）**：
+  - 模型目录 `LocalAsrModels`：SenseVoiceSmall int8（2024-07-17，163 MB 下载/约 228.5 MB 占用，中/英/日/韩/粤，推荐，SHA-256 `7d1efa…f347e`）、Whisper Tiny int8（116 MB/约 98.8 MB，约 99 语言，SHA-256 `c46116…66b1`）、Whisper Base int8（207 MB/约 153.2 MB，约 99 语言，SHA-256 `911b20…f3de`）；均来自 k2-fsa/sherpa-onnx 官方 release，APK 不内置权重。
+  - `LocalModelManager`：OkHttp 流式下载（进度回调）、SHA-256 校验、Commons Compress 解包 `.tar.bz2` 白名单提取（仅 int8 必需文件与 LICENSE）、缓存清理、安装/失败/重试/卸载（使用中禁止删除）；状态经 `StateFlow<Map<String, LocalModelState>>` 暴露。
+  - `LocalSherpaAsrProvider`（`local_sherpa`）：sherpa-onnx 2.0.4 `OfflineRecognizer` 本机 CPU 推理；单线程串行解码、仅缓存一个识别器、SenseVoice 语言映射与不支持语言提示、Whisper whisperCode 映射（auto 为空自动检测）；整段分片对齐字幕；`testConnection` 校验安装并加载；不产生费用、不触发消费上限；无需 API Key / HTTPS。
+  - AI 服务页「语音识别」分段新增本地模型卡片：下载进度（百分比/已下载 MB/总 MB）、解压状态、失败原因与重试、「使用此模型」/「使用中」/删除；本地 Provider 详情卡在模型未安装时禁用启用/测试并提示；升级安装自动补齐 3 条本地 Provider 模板（按 adapter+model 幂等）。
+  - 依赖：`app/libs/sherpa-onnx-2.0.4-arm64-x86_64.aar`（官方 2.0.4 裁剪 arm64-v8a + x86_64，29.5 MB；Apache-2.0）与 `org.apache.commons:commons-compress:1.27.1`；`packaging.jniLibs.useLegacyPackaging=true` 压缩 native 库。
+- **Claude `max_tokens` 截断自动恢复**：`AnthropicTranslator` 默认 `max_tokens` 4096 → 8192（高级设置可配 256–16384）；`stop_reason=max_tokens` 时自动二分字幕批次递归翻译（右半批继承左半批原文/译文上下文并合并 usage），单句仍截断时临时翻倍上限（最高 16384）再试，仍失败才抛 `ErrorCategory.TRUNCATED`。`VideoProcessor.translateBatchAdaptive` 对截断类错误（含 OpenAI 兼容 `finish_reason=length`、Gemini MAX_TOKENS 等）统一二分批次重试。编辑对话框为 Anthropic 增加「最大输出 tokens」字段，Anthropic 模板默认 `maxTokens=8192`。
+- **测试**：`AnthropicTruncationTest` 4 项、`LocalAsrCatalogTest` 4 项；离线测试总数 81 → **89**。
+- v1.2.0 新增 5 张截图（本地模型列表、下载进度、安装并启用、Whisper Tiny 识别结果、SenseVoiceSmall debug 识别结果），共 18 张。
+
+### Changed
+- 版本号 `1.1.0 (3)` → `1.2.0 (4)`；设置关于页同步更新；OpenCode Go 默认 `User-Agent` 更新为 `Lumina-Captions/1.2`。
+- APK 体积约 16 MB → 46,442,582 bytes（~46.4 MB，release，v2 签名通过，SHA-256 `7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120`），主要来自 sherpa-onnx 运行库（arm64-v8a + x86_64）。
+- `ProviderConfig` 增加 `isLocal` / `requiresApiKey`，`hasKey` 对本地 Provider 为真；`ProviderRepository` 校验/激活/清理与 `AiGateway` 的 Key/HTTPS/备用/计费/预算判断均兼容本地 Provider。
+- 文档更新：README、AGENTS、PROGRESS、PROJECT_STATE、docs/on_device_asr.md、docs/ui_design.md、docs/user_guide.md、docs/api_providers.md、docs/architecture.md、docs/testing_report.md。
+
+### Verified
+- **离线单测 89/89 通过**（ASCII 路径副本 `D:/lumina_test_copy`）：新增 `AnthropicTruncationTest 4`、`LocalAsrCatalogTest 4`；原有 81 项全部保持通过。
+- **模拟器 debug**：实际下载安装 SenseVoiceSmall（163 MB）与 Whisper Tiny（116 MB）；两者均离线识别 12.8 s 英文 WAV：
+  - Whisper Tiny：`Hello everyone! Welcome to Lumina Captions! Today we are testing Deep Seek Speech Recognition with a Real Audio clip! Please enjoy the video!`
+  - SenseVoiceSmall：`Hello, everyone. Welcome to Luminna captions. Today, we are testing deepse speech recognition with a real audio clip. Please enjoy the video.`
+  应用重启后模型与本地 Provider 状态保留；视频任务生成 1 条 `00:00.0 → 00:12.8` 字幕。
+- **模拟器 release v1.2.0**：下载 Whisper Tiny → 进度/解压 → 内存 SHA-256 校验成功 → 安装并启用 → 导入 12.8 s WAV → 后台视频任务完成（翻译为演示 Provider）→ 编辑器显示准确英文字幕（截图 11–14）；压缩打包的原生库加载正常。
+- 验证后已清除模拟器 release/debug 应用数据、删除推送的 WAV 并关闭模拟器。
+
+### Not verified / limitations
+- Claude 截断修复仅由 MockWebServer 单测覆盖，**未用真实 Anthropic Key 复测原 15:38 日语视频**；请在真机/真实 Key 下重试原失败任务（断点续跑仅重试未翻译字幕）。
+- 本地 ASR 未在 OPPO Find X8 Ultra 真机测 RTF/内存/发热/耗电；Whisper Base 仅上架未实测；未测真实日语/中文/嘈杂音频、连续 10 分钟实时字幕；仍是「VAD 分片 + 整段离线解码」而非真流式。
+- SenseVoice 权重为 FunASR Model License 1.1（自定义许可），商用分发前请确认；Whisper MIT、sherpa-onnx Apache-2.0。
+- 模型下载需访问 GitHub Releases；未做 Wi-Fi-only/后台断点续传下载。
+
 ## [1.1.0] — 2026-12-23
 
 ### Added

@@ -257,7 +257,7 @@ class ProviderHttpTest {
         assertEquals("sk-test-secret-123456", recorded.getHeader("x-api-key"))
         assertEquals(AnthropicTranslator.ANTHROPIC_VERSION, recorded.getHeader("anthropic-version"))
         val body = recorded.body.readUtf8()
-        assertTrue(body.contains("\"max_tokens\":4096"))
+        assertTrue(body.contains("\"max_tokens\":8192"))
         assertTrue(body.contains("\"output_config\""))
         assertTrue(body.contains("\"type\":\"json_schema\""))
         assertTrue(body.contains("\"system\":"))

@@ -3,6 +3,10 @@
 > 核对日期：2026-12-23 · 目标设备：OPPO Find X8 Ultra（Snapdragon 8 Elite / ColorOS 16 / Android 16，minSdk 26）
 > 标记：✅ 官方文档、发布资产或源码可核对；⚠️ 本文推算，未在真机实测；❓ 资料缺失/待确认。
 
+## 实施状态（2026-12-23，v1.2.0）
+
+> 本文推荐的 **Phase A 已落地**。v1.2.0 集成 `sherpa-onnx 2.0.4`（AAR 裁剪为 arm64-v8a + x86_64，29.5 MB，Apache-2.0），新增可下载模型 **SenseVoiceSmall int8（推荐）**、**Whisper Tiny int8**、**Whisper Base int8**，由 `LocalModelManager` 下载、SHA-256 校验、解压到应用私有目录，`LocalSherpaAsrProvider` 单线程串行推理；AI 服务页可选择下载并启用。与原文建议的差异：为了单 APK 直接安装，运行时随包分发（APK ~46.4 MB）而非 dynamic feature；模型仍不打包；`RealtimePipeline` 先发布本地 final 再异步补翻译的时序改造**尚未实施**。已在模拟器用 12.8 s 英文 TTS WAV 验证 SenseVoiceSmall 与 Whisper Tiny（debug）及 Whisper Tiny（release）；真机 RTF/内存/功耗、日语真实语音、Whisper Base、真流式 Phase B 仍未验证。
+
 ## 0. 结论
 
 - **Phase A 首选：sherpa-onnx + SenseVoiceSmall（2024-07-17 int8）作为可下载的离线 ASR Provider。** 它原生支持中/英/日/韩/粤，与当前 `AsrProvider(file wav)` 接口零改动对接；比 Whisper-Small 更快、日语/中文精度明显更好，且已有 Android JNI 与 Kotlin API。

@@ -11,6 +11,8 @@ import com.lumina.captions.data.security.SecretVault
 import com.lumina.captions.domain.model.TaskStatus
 import com.lumina.captions.provider.AiGateway
 import com.lumina.captions.provider.asr.AsrRegistry
+import com.lumina.captions.provider.asr.local.LocalModelManager
+import com.lumina.captions.provider.asr.local.LocalSherpaAsrProvider
 import com.lumina.captions.provider.translate.TranslationRegistry
 import com.lumina.captions.video.TaskScheduler
 import com.lumina.captions.video.VideoProcessor
@@ -56,7 +58,9 @@ class AppContainer(context: Context) {
         .retryOnConnectionFailure(false)
         .build()
 
-    val asrRegistry = AsrRegistry(httpClient)
+    val localModelManager = LocalModelManager(appContext, httpClient, appScope)
+    val localAsrProvider = LocalSherpaAsrProvider(localModelManager)
+    val asrRegistry = AsrRegistry(httpClient, localAsrProvider)
     val translationRegistry = TranslationRegistry(httpClient)
     val gateway = AiGateway(
         providerRepository = providerRepository,

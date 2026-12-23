@@ -389,3 +389,18 @@
 | 未验证 | — | 真机网络延迟/限流/余额不足；`/go/v1/usage` 对接；流式 SSE；其他模型在 App 内逐项实测 |
 
 **安全与清理**：Key 仅通过环境变量 `OPENCODE_API_KEY`（临时 live 测试，测试文件已删除未提交）与模拟器应用内 Android Keystore 使用；验证后强制停止 App 并 `pm clear com.lumina.captions`，移除推送到模拟器的测试 WAV；仓库/文档/APK 中仅存在示例占位 `oc_sk_...` 与单测假 Key `oc_sk_test_secret`。**请在 OpenCode 控制台轮换在对话中公开过的 Key。**
+
+---
+
+## 13. 本地离线 ASR（v1.2.0 实现：sherpa-onnx 2.0.4）
+
+- **运行时**：官方 `sherpa-onnx-2.0.4.aar`（Apache-2.0）裁剪保留 `arm64-v8a` 与 `x86_64` 的 `libonnxruntime.so` / `libsherpa-onnx-{c-api,cxx-api,jni}.so`（AAR 压缩后 29.5 MB），通过 `implementation(files("libs/sherpa-onnx-2.0.4-arm64-x86_64.aar"))` 引入；`OfflineRecognizer` 必须调用不带 AssetManager 的构造（`assetManager = null`）才会走 `newFromFile` 校验文件系统路径，传 `assets` 会被当作资源名导致 `tokens ... does not exist`。
+- **模型目录**（`LocalAsrModels`，`https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/...`）：
+  | id | 名称 | 引擎 | 语言 | 下载 | 解压占用 | SHA-256 | 许可 |
+  |---|---|---|---|---|---|---|---|
+  | `sense_voice_small_int8` | SenseVoiceSmall int8 (2024-07-17) | SENSE_VOICE | zh/en/ja/ko/yue | 163 MB | ~228.5 MB | `7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e` | FunASR Model License 1.1（自定义） |
+  | `whisper_tiny_int8` | Whisper Tiny int8 | WHISPER | ~99 语言 | 116 MB | ~98.8 MB | `c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1` | MIT |
+  | `whisper_base_int8` | Whisper Base int8 | WHISPER | ~99 语言 | 207 MB | ~153.2 MB | `911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de` | MIT |
+- **下载/安装**：`LocalModelManager` 用 OkHttp 带 45 分钟 callTimeout 流式下载到 `cacheDir/local_asr_downloads`，同步计算 SHA-256；`commons-compress` 解 `.tar.bz2`，只按 `requiredFiles` 白名单提取（丢弃测试 wav、fp32 权重、脚本），完成后重命名至 `files/local_asr_models/<id>/` 并清理归档；状态：`NOT_INSTALLED / DOWNLOADING / EXTRACTING / INSTALLED / FAILED`。
+- **推理适配器**：`local_sherpa`（`LocalSherpaAsrProvider`，无 API Key、无网络、无费用）。SenseVoice 语言传 `auto→""`、`zh/zh-TW→zh`、`en/ja/ko/yue` 原样；Whisper 使用 `Languages.whisperCode`（auto 为空）；单请求整段解码输出 1 个 `0..durationMs` 的 `AsrSegment`；`result.lang` 的 `<|en|>` 会被归一化。`AsrProvider.testConnection` 校验模型文件并加载 `OfflineRecognizer`。
+- **Claude `max_tokens` 扩展**：Anthropic 模板新增 `maxTokens=8192`；编辑器高级设置可改 256–16384；`AnthropicTranslator` 在 `stop_reason=max_tokens` 时递归二分批次/单句翻倍重试，详见 `docs/architecture.md` 第 10 节。

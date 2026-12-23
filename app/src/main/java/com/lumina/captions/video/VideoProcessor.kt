@@ -313,23 +313,16 @@ class VideoProcessor(
             val contextSlice = allCues.subList(0, firstPosition)
             val contextSources = contextSlice.takeLast(5).map { it.text }
             val contextTranslations = contextSlice.takeLast(5).map { it.translation }
-            val request = TranslationRequest(
-                items = batch.mapIndexed { i, cue -> TranslationInput(i + 1, cue.text) },
-                sourceLanguage = task.sourceLanguage,
-                targetLanguage = task.targetLanguage,
-                contextBefore = contextSources,
+            val translatedByCueId = translateBatchAdaptive(
+                task = task,
+                cues = batch,
+                contextSources = contextSources,
                 contextTranslations = contextTranslations,
                 glossary = glossary,
                 customPrompt = customPrompt,
             )
-            val result = gateway.translate(request, task.translationProviderId, allowBackup = true)
-            val latestStatus = taskRepository.getTask(task.id)?.status
-            if (latestStatus == TaskStatus.PAUSED || latestStatus == TaskStatus.CANCELLED) {
-                throw CancellationException("任务已暂停或取消")
-            }
-            val translatedById = result.items.associate { it.id to it.text }
-            batch.forEachIndexed { i, cue ->
-                val translation = translatedById[i + 1]?.trim().orEmpty()
+            batch.forEach { cue ->
+                val translation = translatedByCueId[cue.id]?.trim().orEmpty()
                 if (translation.isNotEmpty()) {
                     val updated = cue.copy(translation = translation, status = CueStatus.TRANSLATED)
                     taskRepository.updateCue(updated)
@@ -344,6 +337,63 @@ class VideoProcessor(
         return snapshot
     }
 
+    /**
+     * Translates a cue batch through the gateway. If the provider reports truncated output
+     * (e.g. Claude stop_reason=max_tokens or an OpenAI-compatible finish_reason=length that the
+     * adapter could not split itself), halve the batch and retry each half with refreshed context.
+     * This keeps long videos progressing instead of failing the whole task on one oversized batch.
+     */
+    private suspend fun translateBatchAdaptive(
+        task: VideoTask,
+        cues: List<SubtitleCue>,
+        contextSources: List<String>,
+        contextTranslations: List<String>,
+        glossary: Map<String, String>,
+        customPrompt: String,
+    ): Map<Long, String> {
+        if (cues.isEmpty()) return emptyMap()
+        val request = TranslationRequest(
+            items = cues.mapIndexed { i, cue -> TranslationInput(i + 1, cue.text) },
+            sourceLanguage = task.sourceLanguage,
+            targetLanguage = task.targetLanguage,
+            contextBefore = contextSources.takeLast(5),
+            contextTranslations = contextTranslations.takeLast(5),
+            glossary = glossary,
+            customPrompt = customPrompt,
+        )
+        try {
+            val result = gateway.translate(request, task.translationProviderId, allowBackup = true)
+            val latestStatus = taskRepository.getTask(task.id)?.status
+            if (latestStatus == TaskStatus.PAUSED || latestStatus == TaskStatus.CANCELLED) {
+                throw CancellationException("任务已暂停或取消")
+            }
+            val byId = result.items.associate { it.id to it.text }
+            return cues.mapIndexedNotNull { i, cue ->
+                val text = byId[i + 1]?.trim().orEmpty()
+                if (text.isEmpty()) null else cue.id to text
+            }.toMap()
+        } catch (e: ProviderException) {
+            if (cues.size > 1 && e.isBatchSplittable()) {
+                val mid = cues.size / 2
+                val leftCues = cues.subList(0, mid)
+                val rightCues = cues.subList(mid, cues.size)
+                val left = translateBatchAdaptive(task, leftCues, contextSources, contextTranslations, glossary, customPrompt)
+                val rightSources = (contextSources + leftCues.map { it.text }).takeLast(5)
+                val rightTranslations = (contextTranslations + leftCues.map { left[it.id].orEmpty() }).takeLast(5)
+                val right = translateBatchAdaptive(task, rightCues, rightSources, rightTranslations, glossary, customPrompt)
+                return left + right
+            }
+            throw e
+        }
+    }
+
+    private fun ProviderException.isBatchSplittable(): Boolean {
+        if (category == ErrorCategory.TRUNCATED) return true
+        if (category != ErrorCategory.INVALID_RESPONSE) return false
+        val text = message.orEmpty()
+        return text.contains("截断") || text.contains("max_tokens") || text.contains("finish_reason=length") || text.contains("长度上限")
+    }
+
     private fun replaceInList(list: MutableList<SubtitleCue>, updated: SubtitleCue) {
         val index = list.indexOfFirst { it.id == updated.id }
         if (index >= 0) list[index] = updated
@@ -355,7 +405,7 @@ class VideoProcessor(
     private suspend fun resolveProviderId(stored: Long?, kind: AiKind): Long {
         val storedConfig: ProviderConfig? = stored?.let { providerRepository.getById(it) }
         if (storedConfig != null && storedConfig.kind == kind &&
-            (storedConfig.builtInDemo || storedConfig.apiKey.isNotBlank())
+            (storedConfig.builtInDemo || storedConfig.hasKey)
         ) {
             return storedConfig.id
         }

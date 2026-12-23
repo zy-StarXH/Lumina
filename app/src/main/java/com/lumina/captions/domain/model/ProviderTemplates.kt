@@ -18,6 +18,7 @@ data class ProviderTemplate(
 )
 
 object ProviderTemplates {
+    const val LOCAL_BASE_URL = "local://sherpa-onnx"
     const val KEY_JSON_MODE = "jsonMode"
     const val KEY_REGION = "region"
     const val KEY_RESPONSE_FORMAT = "responseFormat"
@@ -128,6 +129,39 @@ object ProviderTemplates {
             maxConcurrency = 2,
         ),
         ProviderTemplate(
+            title = "本地 SenseVoiceSmall",
+            subtitle = "离线运行 · 中/英/日/韩/粤 · 需在 AI 服务页下载模型（约 163 MB）",
+            kind = AiKind.ASR,
+            adapter = Adapters.LOCAL_SHERPA,
+            baseUrl = LOCAL_BASE_URL,
+            model = LocalAsrModels.SENSE_VOICE_SMALL,
+            timeoutSeconds = 120,
+            maxConcurrency = 1,
+            audioSegmentSeconds = 25,
+        ),
+        ProviderTemplate(
+            title = "本地 Whisper Tiny",
+            subtitle = "离线运行 · 约 99 种语言 · 下载约 116 MB，适合低配/尝鲜",
+            kind = AiKind.ASR,
+            adapter = Adapters.LOCAL_SHERPA,
+            baseUrl = LOCAL_BASE_URL,
+            model = LocalAsrModels.WHISPER_TINY,
+            timeoutSeconds = 120,
+            maxConcurrency = 1,
+            audioSegmentSeconds = 25,
+        ),
+        ProviderTemplate(
+            title = "本地 Whisper Base",
+            subtitle = "离线运行 · 约 99 种语言 · 下载约 208 MB，比 Tiny 准确但更慢",
+            kind = AiKind.ASR,
+            adapter = Adapters.LOCAL_SHERPA,
+            baseUrl = LOCAL_BASE_URL,
+            model = LocalAsrModels.WHISPER_BASE,
+            timeoutSeconds = 120,
+            maxConcurrency = 1,
+            audioSegmentSeconds = 25,
+        ),
+        ProviderTemplate(
             title = "自定义语音识别",
             subtitle = "任意 OpenAI 兼容 /audio/transcriptions 服务",
             kind = AiKind.ASR,
@@ -190,6 +224,7 @@ object ProviderTemplates {
             adapter = Adapters.ANTHROPIC_CHAT,
             baseUrl = "https://api.anthropic.com",
             model = "claude-haiku-5-5",
+            extra = mapOf(KEY_MAX_TOKENS to "8192"),
             timeoutSeconds = 90,
             maxConcurrency = 4,
         ),
@@ -262,6 +297,9 @@ object ProviderTemplates {
     )
 
     fun all(): List<ProviderTemplate> = asr + translation
+
+    val localAsrTemplates: List<ProviderTemplate>
+        get() = asr.filter { it.adapter == Adapters.LOCAL_SHERPA }
 
     fun demo(kind: AiKind): ProviderConfig = ProviderConfig(
         kind = kind,

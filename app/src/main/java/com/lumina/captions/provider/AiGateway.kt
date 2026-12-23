@@ -45,7 +45,7 @@ class AiGateway(
             call = { config -> asrRegistry.get(config.adapter).transcribe(config, request) },
             recordUsage = { used, _ ->
                 val seconds = request.durationMs.coerceAtLeast(0L) / 1000.0
-                val cost = if (used.builtInDemo) 0.0 else seconds / 60.0 * used.audioCostPerMinute
+                val cost = if (used.builtInDemo || used.isLocal) 0.0 else seconds / 60.0 * used.audioCostPerMinute
                 usageRepository.record(
                     kind = AiKind.ASR,
                     providerName = used.name,
@@ -132,17 +132,17 @@ class AiGateway(
             providerRepository.getActive(kind)
                 ?: throw ProviderException(ErrorCategory.CONFIG, "尚未启用${kind.labelZh}服务，请前往「AI 服务」配置")
         }
-        if (!config.builtInDemo && config.apiKey.isBlank()) {
+        if (config.requiresApiKey && config.apiKey.isBlank()) {
             throw ProviderException(ErrorCategory.CONFIG, "服务「${config.name}」缺少 API Key，请前往「AI 服务」填写")
         }
-        if (!config.builtInDemo && !config.baseUrl.startsWith("https://")) {
+        if (!config.builtInDemo && !config.isLocal && !config.baseUrl.startsWith("https://")) {
             throw ProviderException(ErrorCategory.CONFIG, "服务「${config.name}」的 Base URL 必须使用 HTTPS")
         }
         return config
     }
 
     private suspend fun checkSpendingCap(primary: ProviderConfig) {
-        if (primary.builtInDemo) return
+        if (primary.builtInDemo || primary.isLocal) return
         val settings = settingsRepository.settings.value
         if (!settings.spendLimitEnabled) return
         val spent = usageRepository.monthCostUsd()
@@ -164,8 +164,9 @@ class AiGateway(
     ): T {
         val backup = if (allowBackup && primary.backupProviderId != null) {
             providerRepository.getById(primary.backupProviderId)?.takeIf {
-                it.kind == kind && it.id != primary.id && (it.builtInDemo || it.apiKey.isNotBlank()) &&
-                    (it.builtInDemo || it.baseUrl.startsWith("https://"))
+                it.kind == kind && it.id != primary.id &&
+                    (it.builtInDemo || it.isLocal || it.apiKey.isNotBlank()) &&
+                    (it.builtInDemo || it.isLocal || it.baseUrl.startsWith("https://"))
             }
         } else {
             null

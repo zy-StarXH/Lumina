@@ -18,6 +18,7 @@ enum class ErrorCategory(val labelZh: String) {
     TIMEOUT("请求超时"),
     NETWORK("网络错误"),
     BAD_REQUEST("请求被拒绝"),
+    TRUNCATED("输出被截断"),
     INVALID_RESPONSE("响应解析失败"),
     CONFIG("配置不完整"),
     BUDGET("超出消费上限"),

@@ -248,3 +248,19 @@ interface TranslationProvider {
 - `AnthropicTranslator.translate` → `translateRecursive`：单次请求 `max_tokens` 取自 `extra["maxTokens"]`（默认 8192，限制到 256–16384）；捕获 `stop_reason=max_tokens`（`ErrorCategory.TRUNCATED`）后将 `request.items` 二分，右半批 `contextBefore/contextTranslations` 追加左半批原文/译文后递归翻译，合并 items 与 usage；单条仍截断且 `allowBoost` 时把上限翻倍（最高 16384，`allowBoost=false`）再试一次；仍失败抛出带当前上限的 `TRUNCATED` 提示。400 结构化输出/401 鉴权回退保持不变。
 - `VideoProcessor.translateBatchAdaptive`：每次 gateway 翻译前构造 16 条批次请求；若抛 `ProviderException` 且可拆分（`TRUNCATED`，或 `INVALID_RESPONSE` 信息包含“截断/max_tokens/finish_reason=length/长度上限”）且批大小 >1，则二分并各自带入上下文递归重试；否则向上抛出并保留检查点。已翻译字幕仍按 `isTranslated()` 跳过。
 - `ProviderErrors.kt` 新增 `ErrorCategory.TRUNCATED`；Anthropic 模板默认 `maxTokens=8192`，编辑对话框为 Anthropic 增加最大输出 tokens 字段。
+
+## 11. v1.3.0 实时字幕两阶段发布与思考模式控制
+
+### 11.1 实时最终字幕两阶段发布
+- 旧行为：`RealtimePipeline.processFinal` 完成 ASR 后同步等待云端翻译，再一次性 `publishFinal(source+translation)`；翻译耗时（1–10 秒）期间最终字幕不显示。
+- 新行为：
+  - ASR 返回后立即计算 `latencyMs = elapsedRealtime - (audioStart + chunk.endMs)`，调用 `RealtimeStateBus.publishFinalSource(sequence, source, latencyMs)` 发布最终原文条目（`isFinal=true, translation=""`，加入 history，`finalizedCount+1`）。悬浮窗/预览在译文为空时按现有 `resolveDisplay` 显示原文 + “翻译中…”。
+  - 随后执行 `translate(sources)`；完成后 `publishFinalTranslation(sequence, translation, translationError)` 原地更新 `current`（仅当当前仍是该 sequence 的 final，避免覆盖更新的临时字幕）以及 `history` 中相同 sequence 的条目。
+  - 翻译失败/致命错误：原文条目保留，错误写入 `translationError`；非致命继续会话并给出 pipelineWarning，致命则抛给会话终止逻辑。
+  - 同语言显式任务仍即时以 `publishFinal` 一次发布（source=translation）。`RealtimeStateBusTest` 3 项覆盖不重复历史/计数、迟到译文不覆盖新临时字幕、错误附加。
+- 后续可优化：真流式 ASR/翻译 WebSocket（未实现）；当前仅改变发布时序，翻译仍为最终发布后的异步补全。
+
+### 11.2 翻译思考模式控制
+- `OpenAiCompatibleTranslator.ChatOptions` 增加 `disableThinking`；`ProviderConfig.extra["disableThinking"]=="true"` 时在 JSON body 添加 `thinking: {"type":"disabled"}`，且该选项作为首次尝试；HTTP 400 时后续尝试自动去掉 `thinking`（其它 JSON/token/temperature 回退顺序不变）。
+- `OpenCodeGoTranslator.normalize` 对未显式配置的 `deepseek*` 模型默认 `disableThinking=true`，其他模型默认 false；通用 `openai_chat` 如果 baseUrl 指向 `opencode.ai/inference/go` 且模型为 DeepSeek 也默认开启。新增模板「OpenCode Go · DeepSeek 极速」（`deepseek-v4.1-flash-fast` + `disableThinking=true`）。
+- 编辑器增加「关闭思考模式（低延迟）」ToggleRow（OpenCode Go 与 OpenAI 兼容翻译），保存显式值。未对所有第三方网关/模型默认开启，避免不支持 `thinking` 的网关每次产生一次 400 往返。

@@ -37,10 +37,15 @@ class OpenCodeGoTranslator(
             "x-opencode-session" to SESSION_HEADER,
         )
         defaults.putAll(config.customHeaders)
-        val extras = if (config.extra.containsKey(ProviderTemplates.KEY_JSON_MODE)) {
-            config.extra
-        } else {
-            config.extra + (ProviderTemplates.KEY_JSON_MODE to "true")
+        val extras = config.extra.toMutableMap()
+        if (!extras.containsKey(ProviderTemplates.KEY_JSON_MODE)) {
+            extras[ProviderTemplates.KEY_JSON_MODE] = "true"
+        }
+        if (!extras.containsKey(ProviderTemplates.KEY_DISABLE_THINKING)) {
+            // OpenCode Go's DeepSeek endpoints default to thinking enabled (reasoning tokens
+            // 143–242 on an 8-cue batch, 4.8–10.2 s). Disabling it keeps translations ~1.5–4 s
+            // with identical quality; other models (e.g. Claude) do not accept the field.
+            extras[ProviderTemplates.KEY_DISABLE_THINKING] = isDeepSeekModel(config.model).toString()
         }
         return config.copy(
             baseUrl = normalizeBaseUrl(config.baseUrl),
@@ -51,8 +56,11 @@ class OpenCodeGoTranslator(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
-        const val USER_AGENT = "Lumina-Captions/1.2"
+        const val USER_AGENT = "Lumina-Captions/1.3"
         const val SESSION_HEADER = "lumina-captions-translation"
+
+        fun isDeepSeekModel(model: String): Boolean =
+            model.trim().lowercase().startsWith("deepseek")
 
         /** Accepts the OpenAI-compatible base, or the shorter Go gateway roots from the docs. */
         fun normalizeBaseUrl(raw: String): String {

@@ -1,8 +1,8 @@
-# 用户指南 & API 配置教程 — Lumina 字幕 v1.2.0
+# 用户指南 & API 配置教程 — Lumina 字幕 v1.3.0
 
 ## 1. 安装
 
-- 交付 APK：`dist/lumina-captions-v1.2.0.apk`（约 46.4 MB，Android 8.0+，目标 Android 16 / ColorOS 16；极简黑白界面 + 本地离线 ASR 运行库；模型需按需下载）。
+- 交付 APK：`dist/lumina-captions-v1.3.0.apk`（约 46.4 MB，Android 8.0+，目标 Android 16 / ColorOS 16；极简黑白界面 + 本地离线 ASR 运行库；模型需按需下载）。
 - 当前交付包使用本地调试证书签名，适合直接安装体验；如需上架或长期分发，请用你自己的 release keystore 重新签名构建。
 - 安装时系统可能提示“未知来源应用”，按提示允许即可（不同 ColorOS 版本路径略有差异）。
 
@@ -116,7 +116,8 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 1. 「AI 服务」→ 顶部分段选「翻译」→ 下拉栏选「OpenCode Go」→ 详情卡点「编辑」（或点「添加」→ 模板选「OpenCode Go」）。
 2. 保持适配器协议 `OpenCode Go 网关`、Base URL `https://opencode.ai/inference/go/openai/v1`、模型 `claude-haiku-5-5`。
 3. 粘贴 OpenCode Go Key（`oc_sk_…`）→「测试连接」确认返回 40 个模型 →「保存并启用」。
-4. 高级设置中可改模型（例如 `gpt-6-luna`、`glm-5.3-flash`、`deepseek-v4.1-flash`）、JSON 模式、`max_tokens`/`max_completion_tokens`、自定义请求头（可覆盖默认 `User-Agent` / `x-opencode-session`）。若服务拒绝 `response_format`，适配器会自动回退。
+4. **低延迟设置（v1.3.0）**：编辑页保留「关闭思考模式（低延迟）」开关——对 DeepSeek 模型默认开启，请求会附带 `thinking: {"type":"disabled"}`，推理 token 从 143–242 降到 0（8 句批次实测默认 4.8–10.2 s → 1.5–4.3 s）；Claude 等不接受该字段的模型会自动在 400 时去掉重试。若手动关闭该开关，DeepSeek 会恢复默认思考（更慢）。也可在「从模板开始」选择「OpenCode Go · DeepSeek 极速」（`deepseek-v4.1-flash-fast` + 关闭思考），或把模型改为 `deepseek-v4.1-flash-fast`；`claude-haiku-5-5` 默认不思考，约 1.5 s。
+5. 高级设置中可改模型（例如 `gpt-6-luna`、`glm-5.3-flash`、`deepseek-v4.1-flash-fast`）、JSON 模式、`max_tokens`/`max_completion_tokens`、自定义请求头（可覆盖默认 `User-Agent` / `x-opencode-session`）。若服务拒绝 `response_format` / `thinking`，适配器会自动回退。
 
 ### 4.4 高级设置说明
 
@@ -243,6 +244,7 @@ App 内「权限与兼容性引导」会逐项展示状态与操作按钮：
 | 404 / `接口地址或模型不存在` | 检查 Base URL 不要包含 `/chat/completions` 或 `/audio/transcriptions`；确认模型 ID |
 | 400 / 请求参数被拒绝 | 阅读错误详情；尝试打开/关闭 JSON 模式、最小字段、改用正确 tokens 参数；查看 `docs/api_providers.md` |
 | 翻译 JSON 解析失败 | 多数模型会自动重试一次；若持续失败，关闭/开启 JSON 模式或更换模型（GLM-5.3+、DeepSeek、OpenAI、Gemini、Claude 支持较好） |
+| 翻译延迟高（OpenCode Go + DeepSeek） | v1.3.0 默认已对 DeepSeek 关闭思考（`thinking: disabled`）；确认编辑页「关闭思考模式（低延迟）」为开启。仍慢可在 OpenCode Go 模型中使用 `deepseek-v4.1-flash-fast` 或 `claude-haiku-5-5`；实时字幕最终原文会先显示，译文随后补上 |
 | Claude 翻译报「响应被 max_tokens 截断」 | v1.2.0 已修复：默认 max_tokens 提高为 8192，且遇到截断会自动二分字幕批次并重试（单句上限自动翻倍至 16384）；在任务列表对原失败任务点「重试/断点续跑」即可只重试未翻译字幕。仍失败时在 AI 服务 → Claude 编辑 → 高级设置提高「最大输出 tokens」（最高 16384） |
 | 本地模型报 `tokens ... does not exist` / 加载失败 | v1.2.0 使用不带 AssetManager 的 `OfflineRecognizer` 从文件系统加载；若真机仍报错，先删除模型重新下载，确认应用私有目录可写且存储空间足够 |
 | 本地模型下载失败 / 一直 0% | 需要可访问 GitHub Releases 的网络；稍后点「重试下载」；检查存储空间（SenseVoice 解压约 239 MB） |

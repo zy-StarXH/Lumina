@@ -40,6 +40,7 @@ class OpenCodeGoTest {
         model: String = "claude-haiku-5-5",
         key: String = "oc_sk_test_secret",
         customHeaders: Map<String, String> = emptyMap(),
+        extra: Map<String, String> = mapOf("jsonMode" to "true"),
     ) = ProviderConfig(
         id = 1,
         kind = AiKind.TRANSLATION,
@@ -49,7 +50,7 @@ class OpenCodeGoTest {
         model = model,
         apiKey = key,
         customHeaders = customHeaders,
-        extra = mapOf("jsonMode" to "true"),
+        extra = extra,
         timeoutSeconds = 20,
         maxRetries = 0,
     )
@@ -164,6 +165,54 @@ class OpenCodeGoTest {
         assertTrue(test.message.contains("3"))
         assertEquals(3, test.models.size)
         assertEquals("/inference/go/openai/v1/models", server.takeRequest().path)
+    }
+
+    @Test fun deepSeekModelDefaultsToThinkingDisabledAndJsonModeEnabled() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(chatResponse()))
+        // No jsonMode/disableThinking extras: OpenCodeGoTranslator fills both defaults.
+        OpenCodeGoTranslator(client).translate(
+            config(model = "deepseek-v4.1-flash-fast", extra = emptyMap()),
+            request(),
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue("thinking should be disabled by default for DeepSeek", body.contains("\"thinking\":{\"type\":\"disabled\"}"))
+        assertTrue(body.contains("\"response_format\":{\"type\":\"json_object\"}"))
+        assertTrue(body.contains("\"model\":\"deepseek-v4.1-flash-fast\""))
+    }
+
+    @Test fun claudeModelDoesNotSendThinkingByDefault() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(chatResponse()))
+        OpenCodeGoTranslator(client).translate(config(model = "claude-haiku-5-5"), request())
+        val body = server.takeRequest().body.readUtf8()
+        assertFalse("Claude rejects the thinking field", body.contains("\"thinking\""))
+    }
+
+    @Test fun explicitDisableThinkingFalseIsRespected() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(chatResponse()))
+        OpenCodeGoTranslator(client).translate(
+            config(
+                model = "deepseek-v4.1-flash-fast",
+                extra = mapOf("jsonMode" to "true", "disableThinking" to "false"),
+            ),
+            request(),
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertFalse(body.contains("\"thinking\""))
+    }
+
+    @Test fun thinkingRejected400FallsBackWithoutThinking() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"thinking unsupported"}}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(chatResponse()))
+        val result = OpenCodeGoTranslator(client).translate(
+            config(model = "claude-haiku-5-5", extra = mapOf("jsonMode" to "true", "disableThinking" to "true")),
+            request(),
+        )
+        assertEquals("大家好", result.items.single().text)
+        val first = server.takeRequest().body.readUtf8()
+        assertTrue(first.contains("\"thinking\""))
+        val second = server.takeRequest().body.readUtf8()
+        assertFalse(second.contains("\"thinking\""))
+        assertTrue("JSON mode should survive thinking fallback", second.contains("\"response_format\""))
     }
 
     @Test fun missingKeyIsRejectedLocally() = runBlocking {

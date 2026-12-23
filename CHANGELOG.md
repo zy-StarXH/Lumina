@@ -2,6 +2,31 @@
 
 All notable changes to Lumina 字幕 are documented here. Format follows Keep a Changelog; versions use SemVer.
 
+## [1.3.0] — 2026-12-23
+
+### Added
+- **翻译思考模式控制（OpenCode Go / OpenAI 兼容）**：`ProviderTemplates.KEY_DISABLE_THINKING = "disableThinking"`；`OpenAiCompatibleTranslator` 在启用时向请求体添加 `thinking: {"type":"disabled"}`，且把它作为首选尝试；若网关返回 HTTP 400（例如 Claude 不支持 `thinking`），自动去掉该字段后沿用原有 JSON 模式/token/temperature 降级链重试。`OpenCodeGoTranslator` 未显式配置时对 `deepseek*` 模型默认关闭思考，其它模型默认关闭；通用 `openai_chat` 指向 OpenCode Go 且模型为 DeepSeek 时同样默认关闭。
+- **「关闭思考模式（低延迟）」编辑开关**：OpenCode Go 与 OpenAI 兼容翻译的高级/主编辑区新增 ToggleRow；保存显式选择；模型字段提示低延迟推荐（`deepseek-v4.1-flash-fast` 约 1–2 秒、`claude-haiku-5-5` 约 1.5 秒）。
+- **OpenCode Go · DeepSeek 极速模板**：`deepseek-v4.1-flash-fast` + `jsonMode=true` + `disableThinking=true`，用于低延迟字幕翻译。
+- **实时字幕先原文后译文**：`RealtimeStateBus.publishFinalSource` 立即发布最终原文；`publishFinalTranslation` 在翻译返回后原地更新当前与历史同 sequence 条目（不重复计数/历史）；`RealtimePipeline.processFinal` 采用该两阶段发布，翻译失败保留原文并附错误。
+- **测试**：`OpenCodeGoTest` 8 → 12（DeepSeek 默认关闭思考且默认 JSON、Claude 默认不带 thinking、显式关闭生效、thinking 400 回退保留 JSON 模式）；新增 `RealtimeStateBusTest` 3；离线测试总数 **89 → 96**。
+
+### Changed
+- 版本号 `1.2.0 (4)` → `1.3.0 (5)`；设置关于页更新；OpenCode Go 默认 `User-Agent` 与本地模型下载 User-Agent 更新为 `Lumina-Captions/1.3`。
+- APK：`dist/lumina-captions-v1.3.0.apk`，46,445,782 bytes，SHA-256 `ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0`，v2 签名通过。
+- 文档更新：README（v1.3.0、2.4 节延迟实测表）、AGENTS、PROGRESS、PROJECT_STATE、CHANGELOG、docs/api_providers.md、docs/testing_report.md、docs/user_guide.md、docs/architecture.md、docs/ui_design.md。
+
+### Verified
+- **离线单测 96/96 通过**（ASCII 副本）：新增 OpenCodeGo 4 + RealtimeStateBus 3；此前 89 项保持通过。
+- **OpenCode Go 实测（2026-12-23）**：`/models` 41 个模型；模型元数据 `deepseek-v4.1-flash` reasoning effort `low/high/max`、`deepseek-v4.1-flash-fast` 支持 toggle + `low/high/max`、`claude-haiku-5-5` 默认 0 reasoning。8 句批次直连探针：`deepseek-v4.1-flash` 默认 4.83/10.18 秒（reasoning 143/242 tokens）→ `thinking disabled` 3.08/4.22 秒（0 reasoning）；`deepseek-v4.1-flash-fast` + thinking disabled 1.46–3.96 秒（0 reasoning），`reasoning_effort: "none"` 1.62–1.79 秒；`enable_thinking:false` 被忽略；Claude 带 `thinking` 返回 400。
+- **生产适配器 live（open 8 句，默认关闭思考）**：`deepseek-v4.1-flash-fast` 6.86 秒（冷启动）、`deepseek-v4.1-flash` 2.57 秒；8 条译文全部有效，usage 417/160，无 reasoning 输出。
+- 构建：release v1.3.0 成功；APK v2 签名校验通过。
+
+### Not verified
+- 实时字幕先原文后译文的可视化/真机直播延迟未复测（仅 3 项状态总线单测）；翻译延迟 live 为直连/适配器单次少量采样，受网络波动影响，非严格基准。
+- 其它模型（GLM/Qwen/MiniMax 等）的 thinking 关闭行为未逐一实测；通用 provider 若手动开启思考而网关拒绝，会先产生一次 400 再回退（额外一次来回）。
+- 前版未验证项继续保留：真机 ColorOS 16/内部音频、Claude 真实 Key 复测原视频、本地 ASR 真机 RTF/Whisper Base/真实日语、其他 Provider Key、30 min 视频等。
+
 ## [1.2.0] — 2026-12-23
 
 ### Added

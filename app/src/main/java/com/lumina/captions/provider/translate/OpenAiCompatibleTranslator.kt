@@ -45,6 +45,7 @@ class OpenAiCompatibleTranslator(
         val tokenParam: String,
         val includeMaxTokens: Boolean,
         val includeTemperature: Boolean,
+        val disableThinking: Boolean = false,
     )
 
     override suspend fun translate(config: ProviderConfig, request: TranslationRequest): TranslationResult {
@@ -54,11 +55,25 @@ class OpenAiCompatibleTranslator(
         val jsonMode = config.extra[ProviderTemplates.KEY_JSON_MODE]?.toBooleanStrictOrNull() ?: true
         val tokenParam = config.extra[ProviderTemplates.KEY_MAX_TOKENS_PARAM]
             ?.takeIf { it == "max_tokens" || it == "max_completion_tokens" } ?: "max_tokens"
-        val attempts = listOf(
+        val explicitDisableThinking = config.extra[ProviderTemplates.KEY_DISABLE_THINKING]?.toBooleanStrictOrNull()
+        val disableThinking = explicitDisableThinking ?: (
+            config.baseUrl.contains("opencode.ai/inference/go", ignoreCase = true) &&
+                config.model.trim().startsWith("deepseek", ignoreCase = true)
+            )
+        val baseAttempts = listOf(
             ChatOptions(jsonMode, tokenParam, includeMaxTokens = true, includeTemperature = true),
             ChatOptions(false, "max_tokens", includeMaxTokens = true, includeTemperature = true),
             ChatOptions(false, "max_tokens", includeMaxTokens = true, includeTemperature = false),
             ChatOptions(false, "max_tokens", includeMaxTokens = false, includeTemperature = false),
+        )
+        // Try the requested thinking mode first; if a gateway/model rejects it with HTTP 400,
+        // retry once without the thinking field before continuing the regular fallback ladder.
+        val attempts = (
+            if (disableThinking) {
+                listOf(baseAttempts.first().copy(disableThinking = true)) + baseAttempts
+            } else {
+                baseAttempts
+            }
         ).distinct()
         var firstError: ProviderException? = null
         for (option in attempts) {
@@ -95,6 +110,10 @@ class OpenAiCompatibleTranslator(
             if (option.includeMaxTokens) put(option.tokenParam, maxTokens)
             if (option.jsonMode) {
                 putJsonObject("response_format") { put("type", "json_object") }
+            }
+            if (option.disableThinking) {
+                // OpenCode Go / DeepSeek-style gateways: disable reasoning tokens for low latency.
+                putJsonObject("thinking") { put("type", "disabled") }
             }
         }
         val httpRequest = Request.Builder()

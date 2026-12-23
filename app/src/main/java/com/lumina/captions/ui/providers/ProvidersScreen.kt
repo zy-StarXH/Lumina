@@ -856,6 +856,17 @@ private fun ProviderEditorDialog(
             nowExtras[ProviderTemplates.KEY_MAX_TOKENS_PARAM] =
                 extras[ProviderTemplates.KEY_MAX_TOKENS_PARAM] ?: "max_tokens"
         }
+        if (kind == AiKind.TRANSLATION && (adapter == Adapters.OPENCODE_GO_CHAT || adapter == Adapters.OPENAI_CHAT)) {
+            val explicitThinking = extras[ProviderTemplates.KEY_DISABLE_THINKING]?.toBooleanStrictOrNull()
+            val defaultDisableThinking = model.trim().startsWith("deepseek", ignoreCase = true) &&
+                (adapter == Adapters.OPENCODE_GO_CHAT ||
+                    baseUrl.contains("opencode.ai/inference/go", ignoreCase = true))
+            when {
+                explicitThinking != null -> nowExtras[ProviderTemplates.KEY_DISABLE_THINKING] = explicitThinking.toString()
+                defaultDisableThinking -> nowExtras[ProviderTemplates.KEY_DISABLE_THINKING] = "true"
+                else -> nowExtras.remove(ProviderTemplates.KEY_DISABLE_THINKING)
+            }
+        }
         if (adapter == Adapters.AZURE_FAST_ASR) {
             nowExtras[ProviderTemplates.KEY_API_VERSION] =
                 extras[ProviderTemplates.KEY_API_VERSION]?.takeIf { it.isNotBlank() } ?: "2025-10-15"
@@ -1046,6 +1057,7 @@ private fun ProviderEditorDialog(
                     supportingText = when (adapter) {
                         Adapters.AZURE_FAST_ASR -> "Azure 快速转录不使用模型字段，保留默认值即可"
                         Adapters.DEEPSEEK_ASR -> "DeepSeek ASR 接口不使用模型字段（无 model 参数），保留默认值即可"
+                        Adapters.OPENCODE_GO_CHAT -> "低延迟推荐：deepseek-v4.1-flash-fast（关闭思考约 1–2 秒）或 claude-haiku-5-5（约 1.5 秒）"
                         else -> null
                     },
                 )
@@ -1098,6 +1110,25 @@ private fun ProviderEditorDialog(
                                 .padding(6.dp),
                         )
                     },
+                )
+            }
+
+            if (kind == AiKind.TRANSLATION &&
+                (adapter == Adapters.OPENCODE_GO_CHAT || adapter == Adapters.OPENAI_CHAT)
+            ) {
+                val defaultDisableThinking = model.trim().startsWith("deepseek", ignoreCase = true) &&
+                    (adapter == Adapters.OPENCODE_GO_CHAT ||
+                        baseUrl.contains("opencode.ai/inference/go", ignoreCase = true))
+                val disableThinking = extras[ProviderTemplates.KEY_DISABLE_THINKING]?.toBooleanStrictOrNull()
+                    ?: defaultDisableThinking
+                ToggleRow(
+                    title = "关闭思考模式（低延迟）",
+                    subtitle = "向支持 thinking 的模型发送 thinking: {type: disabled}，可消除 DeepSeek 等模型的思考 token（OpenCode Go 实测 8 句 4.8–10.2 秒 → 1.5–4 秒）；若网关拒绝会自动回退，对 Claude 无影响",
+                    checked = disableThinking,
+                    onCheckedChange = { value ->
+                        extras = extras + (ProviderTemplates.KEY_DISABLE_THINKING to value.toString())
+                    },
+                    enabled = !editorState.saving,
                 )
             }
 
@@ -1272,7 +1303,7 @@ private fun ProviderEditorDialog(
                     }
                     if (kind == AiKind.TRANSLATION && adapter == Adapters.OPENCODE_GO_CHAT) {
                         Text(
-                            "OpenCode Go：原生 OpenAI 兼容推理网关，Base URL 默认 https://opencode.ai/inference/go/openai/v1，使用 oc_sk_… Key。适配器自动附加 User-Agent 与 x-opencode-session（可在自定义请求头覆盖），支持 /models、JSON Object 输出与 400 自动回退。",
+                            "OpenCode Go：原生 OpenAI 兼容推理网关，Base URL 默认 https://opencode.ai/inference/go/openai/v1，使用 oc_sk_… Key。适配器自动附加 User-Agent 与 x-opencode-session（可在自定义请求头覆盖），支持 /models、JSON Object 输出与 400 自动回退。DeepSeek 模型默认关闭思考（可在上方关闭/开启）；对延迟敏感建议选 deepseek-v4.1-flash-fast 或 claude-haiku-5-5。",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
                         )

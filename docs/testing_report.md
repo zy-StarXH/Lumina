@@ -1,14 +1,14 @@
-# 测试与性能评估报告 — Lumina 字幕 v1.2.0
+# 测试与性能评估报告 — Lumina 字幕 v1.3.0
 
 - 测试周期：2026-12-21 ～ 2026-12-23
-- 测试对象：`dist/lumina-captions-v1.2.0.apk`（release，versionCode 4，versionName 1.2.0，46,442,582 bytes，SHA-256 `7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120`）；历史 `v1.1.0`、`v1.0.1` 记录保留
-- 版本说明：**第 9 节为 v1.1.0 增量验证，第 10 节为 v1.2.0 增量验证（本地可下载 ASR 模型、Claude 截断修复）**；第 2–4 节 v1.0.1 记录为历史验证，仍有效
+- 测试对象：`dist/lumina-captions-v1.3.0.apk`（release，versionCode 5，versionName 1.3.0，46,445,782 bytes，SHA-256 `ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0`）；历史 `v1.2.0`、`v1.1.0`、`v1.0.1` 记录保留
+- 版本说明：**第 9 节 v1.1.0、第 10 节 v1.2.0（本地 ASR、Claude 截断修复）、第 11 节 v1.3.0（翻译思考模式关闭、延迟实测、实时先原文后译文）**；第 2–4 节 v1.0.1 为历史记录
 - 测试环境：
   - 主机：Windows 11，JDK 21.0.10（`D:\andriod_studio\jbr`），Android SDK `D:\andriod_sdk`（Platform Android 16 API 36.1，Build-Tools 36.1.0/37.0.0，Platform-Tools 37.0.0）
   - 模拟器：**无真机连接**；AVD `oppo_find_x8_ultra`（`emulator-5554`，x86_64 16 KB page 镜像 `android-37.2/google_apis_ps16k`，Android 17 预览版，启动参数 `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072`，`user_rotation=1` 竖屏 1440×3168 @480 dpi）
   - 网络：模拟器可访问公网
   - 真实 API Key：用户提供的 DeepSeek Key（v1.0.1）与 OpenCode Go Key（v1.1.0）；均仅用于验证，未写入仓库/APK/文档/日志；验证后已清除模拟器应用数据；**建议用户轮换这两个 Key**
-- 证据目录：`screenshots/`（18 张，含 v1.2.0 本地 ASR 验证 11–15）、`testdata/exported-sample-30s.zh.srt`、`testdata/deepseek_speech_en.wav`（忽略入库）。v1.0.1 旧霓虹截图已移除，保留在 git 历史。
+- 证据目录：`screenshots/`（19 张，含 v1.2.0 本地 ASR 验证 11–15 与 v1.3.0 思考开关 16）、`testdata/exported-sample-30s.zh.srt`、`testdata/deepseek_speech_en.wav`（忽略入库）。v1.0.1 旧霓虹截图已移除，保留在 git 历史。
 
 > **测试类别声明**：本报告严格区分 **JVM 离线单元测试 / 真实 DeepSeek API 测试 / 真实 Groq 错误路径测试 / 模拟器测试（release/debug） / 真机测试**。未执行的项目明确列为“未验证”，不声称通过。
 
@@ -18,7 +18,7 @@
 
 | 类别 | 范围 | 结果 |
 |---|---|---|
-| JVM 离线单元测试（Mock/纯逻辑） | VAD、字幕格式化、DeepSeek ASR、OpenCode Go、Provider 解析/错误分类、翻译解析、HTTP 合约；v1.2.0 新增 Claude 截断 4 项与本地模型目录 4 项 | **89 / 89 通过**（v1.1.0 81；v1.0.1 73） |
+| JVM 离线单元测试（Mock/纯逻辑） | VAD、字幕格式、DeepSeek ASR、OpenCode Go（12）、Provider 解析/错误分类、翻译解析、HTTP 合约、Claude 截断 4、本地模型目录 4、实时状态总线 3 | **96 / 96 通过**（v1.2.0 89；v1.1.0 81；v1.0.1 73） |
 | 真实 OpenCode Go API 测试（live，v1.1.0） | 生产 `OpenCodeGoTranslator`：`/models`（40 个）、`testConnection`、`claude-haiku-5-5` 2 句 en→zh 含上下文/术语表 | **1 / 1 通过**（临时 live 测试不提交；Key 走 `OPENCODE_API_KEY`） |
 | 真实 DeepSeek API 测试（live，v1.0.1） | 生产 `DeepSeekAsrProvider`（连接探针 + 12.8 s 英文语音转写）、生产 `OpenAiCompatibleTranslator`（`deepseek-flash` 模型列表 + 翻译 + 术语表多句）、ASR→翻译组合 | **4 / 4 通过**（临时 live 测试，不提交；Key 走环境变量） |
 | 真实 API 错误路径 | Groq `/models` 无效 Key（401）；DeepSeek 错误端点探测（404 / 422） | **通过** |
@@ -31,7 +31,7 @@
 
 ---
 
-## 2. 离线 JVM 单元测试（v1.2.0：89 项；v1.1.0：81；v1.0.1：73）
+## 2. 离线 JVM 单元测试（v1.3.0：96 项；v1.2.0：89；v1.1.0：81；v1.0.1：73）
 
 运行方式：Gradle `:app:testDebugUnitTest`。因工程路径 `AI字幕` 含非 ASCII 字符，test worker 的 classpath 解码失败（`ClassNotFoundException`，与测试代码无关），故在 ASCII 路径副本运行：
 
@@ -56,7 +56,7 @@ export JAVA_HOME=/d/andriod_studio/jbr; export PATH="$JAVA_HOME/bin:$PATH"
 | `provider.translate.TranslationParserTest` | 13 | ✅ | 标准 translations 数组、markdown 围栏+说明、裸对象/字符串数组、id→text 映射、重编号对齐、单句纯文本/多句逐行回退、缺失/截断 JSON 报错、翻译提示词契约、auto 源语言 |
 | `provider.ProviderHttpTest`（MockWebServer） | 15 | ✅ | OpenAI 兼容翻译契约/usage、400 回退、`max_completion_tokens`、429 Retry-After、length 截断、200 内嵌错误；Gemini `systemInstruction`/`responseJsonSchema`/thought 过滤/MAX_TOKENS；Anthropic `output_config`/401→Bearer/400→去结构化；OpenAI ASR multipart 与降级、SiliconFlow 最小字段；Deepgram Token/原始 WAV/`language=multi`；Azure `2025-10-15`/`locales:[]` |
 
-**汇总**：v1.0.1 73 → v1.1.0 81 → **v1.2.0 89 failures 0 errors 0 skipped 0**（`BUILD SUCCESSFUL`，ASCII 副本 `D:/lumina_test_copy`）。
+**汇总**：v1.0.1 73 → v1.1.0 81 → v1.2.0 89 → **v1.3.0 96 failures 0 errors 0 skipped 0**（`BUILD SUCCESSFUL`，ASCII 副本 `D:/lumina_test_copy`）；v1.3.0 新增 `OpenCodeGoTest` 4 项与 `RealtimeStateBusTest` 3 项，详见第 11 节。
 
 ### 2.1 真实 DeepSeek live 测试（4 项，临时文件不提交）
 
@@ -304,3 +304,45 @@ OPENCODE_API_KEY='<runtime-only>' ./gradlew :app:testDebugUnitTest --tests '*Ope
 
 `VideoProcessor.translateBatchAdaptive` 对 `TRUNCATED` 以及 `INVALID_RESPONSE` 中含“截断 / max_tokens / finish_reason=length / 长度上限”的批量同样二分重试（逻辑代码审查 + 上述适配器测试；未单独构造 VideoProcessor 的 Android 单元测试）。
 **未验证**：用户原始 15:38 日语视频 / 真实 Anthropic API 复测尚未执行（仓库无 Anthropic Key）；修复仅由 MockWebServer 合约测试覆盖。
+
+---
+
+## 11. v1.3.0 增量验证（翻译思考模式关闭与实时先原文后译文）
+
+### 11.1 当前思考程度问题定位
+- v1.2.0 及以前 `OpenAiCompatibleTranslator` / `OpenCodeGoTranslator` 请求体不含 `reasoning_effort`、`thinking`、`enable_thinking` 等任何思考控制字段，由网关/模型默认决定。
+- OpenCode Go `/models` 元数据（41 模型）：`deepseek-v4.1-flash` reasoning `effort: low/high/max`；`deepseek-v4.1-flash-fast` 另支持 `toggle: true`；`claude-haiku-5-5` `toggle: true`、默认请求 0 reasoning tokens。
+
+### 11.2 直连探针（2026-12-23，8 句英译中批次，`max_tokens=2048`，`response_format=json_object`）
+
+| 请求 | 耗时 | reasoning_tokens | 备注 |
+|---|---|---|---|
+| `deepseek-v4.1-flash` 默认 | 4.83 s / 10.18 s | 143 / 242 | 思考开启（默认行为） |
+| `deepseek-v4.1-flash` + `thinking: {type: disabled}` | 3.08 s / 4.22 s | 0 | 译文 8 条完整 |
+| `deepseek-v4.1-flash` + `reasoning_effort: "none"` | 3.63 s / 4.26 s | 0 | 等效关闭 |
+| `deepseek-v4.1-flash-fast` 默认 | 1.63 / 1.61 s（冷启动一次 6.85 s） | 180 / 0 | 默认不稳定 |
+| `deepseek-v4.1-flash-fast` + `thinking: disabled` | 3.96 s（冷）/ 1.46 s | 0 | 低延迟推荐 |
+| `deepseek-v4.1-flash-fast` + `reasoning_effort: none` | 1.79 / 1.62 s | 0 | 等效 |
+| `deepseek-v4.1-flash-fast` + `enable_thinking: false` | 1.36 / 1.42 s | 75 / 11 | 字段被忽略，仍思考 |
+| `claude-haiku-5-5` 默认 / `reasoning_effort: low` | 1.48–1.65 s | 0 | 默认不思考 |
+| `claude-haiku-5-5` + `thinking` | HTTP 400（0.9 s） | — | 说明必须按模型/回退处理 |
+
+### 11.3 生产适配器 live 测试（临时 `OpenCodeGoLatencyLiveTest`，未提交）
+- 8 句英译中，`OpenCodeGoTranslator` 使用 `extra=emptyMap()`（依赖默认 normalize：DeepSeek 自动 `disableThinking=true`、`jsonMode=true`）：
+  - `deepseek-v4.1-flash-fast`：6,855 ms（冷启动），8 条译文有效，usage 417/160，`大家好，欢迎来到 Lumina Captions。` 等；
+  - `deepseek-v4.1-flash`：2,573 ms，8 条译文有效，usage 417/160；
+  - 适配器上报的 `usage.outputTokens` 为 160（无 reasoning tokens 部分，说明思考已关闭）。
+
+### 11.4 新增离线单测（共 7 项，总 96/96 通过）
+- `OpenCodeGoTest` 新增 4 项：DeepSeek 默认 `thinking: disabled` 且自动补 JSON 模式；Claude 默认不带 `thinking`；显式 `disableThinking=false` 生效；`thinking` 400 时自动去掉该字段重试且保留 JSON 模式。
+- `RealtimeStateBusTest` 3 项：最终原文立即发布、翻译更新同一历史/当前条目不重复计数；迟到译文的更新不会覆盖更新的临时字幕但会更新历史；翻译失败错误附加到已发布原文。
+
+### 11.5 模拟器 UI 验证（release v1.3.0）
+- `dist/lumina-captions-v1.3.0.apk` 安装成功（versionName 1.3.0），启动首页；AI 服务页翻译下拉出现 12 个配置，含新模板「OpenCode Go · DeepSeek 极速」（模型 `deepseek-v4.1-flash-fast`）。
+- 打开其编辑对话框：显示模型提示「低延迟推荐：deepseek-v4.1-flash-fast（关闭思考约 1–2 秒）或 claude-haiku-5-5（约 1.5 秒）」，以及「关闭思考模式（低延迟）」开关且对 DeepSeek 默认开启（绿色）；截图 `screenshots/16_opencode_thinking_toggle.png`。
+- 未实际填入 Key 在模拟器内发起翻译（适配器 live 与直连探针已单独验证）；未做实时字幕界面可视化复测。验证后已 `pm clear com.lumina.captions` 并关闭模拟器。
+
+### 11.6 未验证/局限
+- 未用真机/真实直播音频测量端到端字幕延迟；实时先原文后译文只做了状态总线单测，未做模拟器界面可视化复测。
+- live 延迟为少量样本（网络波动明显，冷启动 6.9 s vs 热请求 1.5 s），不是严格基准；未测 GLM/Qwen/MiniMax 等其他模型的 thinking 兼容性。
+- 其它既有未验证项（真机 ColorOS、Claude 真实复测、本地 ASR 真机性能、其他服务商 Key、30 min 视频）仍保留。

@@ -86,6 +86,57 @@ object RealtimeStateBus {
         }
     }
 
+    /**
+     * Publishes a finalized source line immediately (before translation finishes), so final
+     * captions show up as soon as ASR completes. The translation arrives later through
+     * [publishFinalTranslation] and updates the same history entry in place.
+     */
+    fun publishFinalSource(sequence: Long, source: String, latencyMs: Long?) {
+        update { state ->
+            if (!state.isActive) return@update state
+            val item = RealtimeSubtitle(
+                sequence = sequence,
+                source = source,
+                translation = "",
+                isFinal = true,
+                latencyMs = latencyMs,
+            )
+            state.copy(
+                current = item,
+                history = (state.history + item).takeLast(40),
+                latencyMs = latencyMs ?: state.latencyMs,
+                finalizedCount = state.finalizedCount + 1,
+            )
+        }
+    }
+
+    /** Attaches a completed translation to a previously published final source line. */
+    fun publishFinalTranslation(
+        sequence: Long,
+        translation: String,
+        translationError: String? = null,
+    ) {
+        update { state ->
+            val updatedHistory = state.history.map { item ->
+                if (item.isFinal && item.sequence == sequence) {
+                    item.copy(
+                        translation = translation,
+                        translationError = translationError?.takeIf { translation.isBlank() },
+                    )
+                } else item
+            }
+            val current = state.current?.let { item ->
+                if (item.isFinal && item.sequence == sequence) {
+                    item.copy(
+                        translation = translation,
+                        translationError = translationError?.takeIf { translation.isBlank() },
+                    )
+                } else item
+            }
+            state.copy(current = current, history = updatedHistory)
+        }
+    }
+
     fun publishFinal(
         sequence: Long,
         source: String,

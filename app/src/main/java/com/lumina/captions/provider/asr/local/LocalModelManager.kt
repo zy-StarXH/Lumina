@@ -177,7 +177,7 @@ class LocalModelManager(
     private suspend fun downloadArchive(model: LocalAsrModel, target: File) {
         val request = Request.Builder()
             .url(model.archiveUrl)
-            .header("User-Agent", "Lumina-Captions/1.2")
+            .header("User-Agent", "Lumina-Captions/1.3")
             .build()
         downloadClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {

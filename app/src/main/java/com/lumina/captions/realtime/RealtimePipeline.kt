@@ -182,30 +182,54 @@ class RealtimePipeline(
             return
         }
         val latencyBase = SystemClock.elapsedRealtime()
-        var translationError: String? = null
-        val translations: List<String> = if (sameExplicitLanguage()) {
-            sources
-        } else {
-            try {
-                translate(sources)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ProviderException) {
-                translationError = e.message ?: "翻译失败"
-                if (isFatal(e)) {
-                    // Still publish the source subtitle before surfacing the fatal error.
-                    publishFinals(chunk, sources, List(sources.size) { "" }, latencyBase, translationError)
-                    throw e
-                }
-                List(sources.size) { "" }
-            }
-        }
-        publishFinals(chunk, sources, translations, latencyBase, translationError)
-        rememberContext(sources, translations)
-        if (translationError == null) {
+        if (sameExplicitLanguage()) {
+            publishFinals(chunk, sources, sources, latencyBase, null)
+            rememberContext(sources, sources)
             onPipelineWarning(null)
-        } else {
+            return
+        }
+
+        // Publish the final source immediately; translation updates the same entries when ready.
+        val latencyMs = (latencyBase - (audioStartElapsedMs + chunk.endMs)).coerceAtLeast(0L)
+        sources.forEachIndexed { index, source ->
+            RealtimeStateBus.publishFinalSource(
+                sequence = chunk.segmentId * 1000L + 1L + index,
+                source = source,
+                latencyMs = latencyMs,
+            )
+        }
+
+        val translations: List<String> = try {
+            translate(sources)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProviderException) {
+            val translationError = e.message ?: "翻译失败"
+            val blanks = List(sources.size) { "" }
+            publishTranslations(chunk, blanks.size, blanks, translationError)
+            rememberContext(sources, blanks)
+            if (isFatal(e)) throw e
             onPipelineWarning("翻译失败（原文已保留）：$translationError")
+            return
+        }
+        publishTranslations(chunk, sources.size, translations, null)
+        rememberContext(sources, translations)
+        onPipelineWarning(null)
+    }
+
+    private fun publishTranslations(
+        chunk: SpeechChunk,
+        count: Int,
+        translations: List<String>,
+        translationError: String?,
+    ) {
+        for (index in 0 until count) {
+            val translation = translations.getOrElse(index) { "" }
+            RealtimeStateBus.publishFinalTranslation(
+                sequence = chunk.segmentId * 1000L + 1L + index,
+                translation = translation,
+                translationError = translationError?.takeIf { translation.isBlank() },
+            )
         }
     }
 

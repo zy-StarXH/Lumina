@@ -1,6 +1,6 @@
 # PROGRESS — Lumina 字幕
 
-> 更新：2026-12-23 · 当前版本：v1.2.0
+> 更新：2026-12-23 · 当前版本：v1.3.0
 
 ## 阶段总览
 
@@ -10,8 +10,8 @@
 | Phase 1 基础工程与 UI | ✅ 完成 | 100% | v1.1.0 极简黑白设计系统、全部页面、分段/下拉/详情卡 AI 服务页 |
 | Phase 2 实时字幕 | 🟡 实现完成，部分验证 | 90% | 真实内部音频采集/授权/前台服务/黑白悬浮窗在模拟器验证；真实音频与真机待验；本地 ASR 未测真实直播连续会话 |
 | Phase 3 视频字幕 | ✅ 实现 + 模拟器验证 | 96% | 30 s MP4 全流程；v1.2.0 WAV 本地 Whisper/SenseVoice 离线识别生成字幕；长视频待验 |
-| Phase 4 完善与优化 | ✅ 完成 | 98% | OpenCode Go、**本地 ASR（3 模型按需下载/安装/使用）**、**Claude 截断自动二分修复**；真机调优待续 |
-| Phase 5 测试与交付 | 🟡 部分完成 | 92% | **89 项离线单测** + OpenCode Go live 1 + DeepSeek live 4；release v1.2.0 APK（46.4 MB，v2 签名）；模拟器 debug+release 本地 ASR 验证；18 张截图；真机/Claude 真实复测待条件 |
+| Phase 4 完善与优化 | ✅ 完成 | 98% | OpenCode Go、本地 ASR、Claude 截断修复、**v1.3.0 翻译思考关闭与实时先原文后译文**；真机调优待续 |
+| Phase 5 测试与交付 | 🟡 部分完成 | 93% | **96 项离线单测** + OpenCode Go 直连/适配器 live（含 8 句延迟优化）+ DeepSeek live 4；release v1.3.0 APK（46.4 MB，v2 签名）；模拟器 debug+release 本地 ASR 验证；19 张截图；真机/Claude 真实复测待条件 |
 
 ## Phase 0 — 调研与验证
 - [x] 本机环境、AVD、构建链；`docs/coloros_compatibility.md`、`docs/api_providers.md`、`docs/on_device_asr.md`
@@ -25,6 +25,7 @@
 ## Phase 2 — 实时字幕
 - [x] AudioPlaybackCapture / MIC 采集、MediaProjection 前后台时序、VAD、RealtimePipeline、静音诊断、黑白悬浮窗
 - [x] 模拟器验证：授权、悬浮窗附着/拖动/暂停/悬浮球、静音诊断
+- [x] v1.3.0 最终原文先发布、译文完成原地更新（`RealtimeStateBusTest` 3 项）
 - [ ] 真机真实音频采集与真实 API/本地模型连续延迟实测
 
 ## Phase 3 — 视频字幕
@@ -40,12 +41,14 @@
 - [x] `LocalSherpaAsrProvider`：SenseVoice/Whisper 离线推理、语言映射、单识别器缓存、无 Key/HTTPS/费用
 - [x] `ProviderConfig.isLocal/requiresApiKey`、Repository/Gateway/VideoProcessor/UI 全链路兼容
 - [x] 本地模型目录（3 个）+ 3 条本地模板幂等种子；编辑器本地适配器/模型选择；旧库升级补齐
+- [x] v1.3.0 翻译思考控制：OpenCode Go/OpenAI 兼容 DeepSeek 默认 `thinking: disabled` + 编辑开关 + 400 自动回退 + 「OpenCode Go · DeepSeek 极速」模板（`deepseek-v4.1-flash-fast`）
 - [ ] 真机 RTF/内存/发热、Whisper Base、真实日语/中文语音与连续实时会话
 
 ## Phase 5 — 测试交付
-- [x] 离线 JVM 测试 **89/89** 通过（ASCII 副本）：Vad 9、SubtitleFormatter 10、DeepSeekAsr 10、ProviderParsing 16、TranslationParser 13、ProviderHttp 15、OpenCodeGo 8、AnthropicTruncation 4、LocalAsrCatalog 4
+- [x] 离线 JVM 测试 **96/96** 通过（ASCII 副本）：Vad 9、SubtitleFormatter 10、DeepSeekAsr 10、ProviderParsing 16、TranslationParser 13、ProviderHttp 15、OpenCodeGo 12、AnthropicTruncation 4、LocalAsrCatalog 4、RealtimeStateBus 3
 - [x] OpenCode Go live 1/1（v1.1.0）+ DeepSeek live 4/4（v1.0.1，历史）
-- [x] Release APK v1.2.0：46,442,582 bytes，versionCode 4，v2 签名通过，SHA-256 `7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120`；裁剪 AAR arm64+x86_64 + legacy packaging
+- [x] Release APK v1.3.0：46,445,782 bytes，versionCode 5，v2 签名通过，SHA-256 `ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0`；裁剪 AAR arm64+x86_64 + legacy packaging
+- [x] v1.3.0 翻译延迟实测：OpenCode Go 8 句默认 4.83/10.18 s（reasoning 143/242）→ thinking disabled 3.08/4.22 s（0）；fast 1.46–3.96 s；生产适配器 live 2.57–6.86 s，8 条有效 417/160 tokens
 - [x] 模拟器 debug：实际下载/安装 SenseVoiceSmall（163 MB）与 Whisper Tiny（116 MB），均离线识别 12.8 s 英文 WAV；重启保留模型/Provider
 - [x] 模拟器 release：下载/校验/解压 Whisper Tiny → 使用 → WAV 视频任务完成 → 编辑器显示英文字幕（截图 11–14）
 - [x] 清理模拟器应用数据/测试 WAV；截图 18 张；文档更新
@@ -56,15 +59,16 @@
 
 | 验收项 | 状态 | 证据/说明 |
 |---|---|---|
+| 翻译延迟优化（OpenCode Go/DeepSeek 思考关闭） | ✅ 直连探针 + 适配器 live + 单测 | 默认 DeepSeek `thinking: disabled`（0 reasoning）；fast 1.5–4 s，非 fast 2.6–4.3 s；真机/直播端到端未测；实时先原文后译文 3 项单测，界面未复测 |
 | 本地 ASR 多模型可选/下载/安装/使用 | ✅ 模拟器 debug + release | 3 个目录模型；SenseVoiceSmall 与 Whisper Tiny 真实下载+SHA-256+解压+离线识别；截图 11–15；Whisper Base 未实测 |
 | Claude max_tokens 截断修复 | ✅ 单测（真实复测待做） | 默认 8192/可配 16384、递归二分批次、单句翻倍、VideoProcessor 通用拆分；4 项 MockWebServer 测试 |
 | 实时音频采集/悬浮窗 | 🟡 流程已验，真实音频待真机 | 静音诊断 + 黑白悬浮窗；`-no-audio` 无法验证真实媒体音频 |
 | 实时语音识别/翻译（真实 API） | 🟡 文件链路已验证，直播未测 | DeepSeek ASR/翻译、OpenCode Go 翻译、本地 Whisper/SenseVoice 文件链路通过；直播链路未测 |
 | 视频导入/处理/编辑/导出 | ✅ 模拟器 | 30 s MP4 全流程 + v1.2.0 本地 ASR 视频任务；30 min 待测 |
 | AI 服务下拉配置 | ✅ 模拟器 | 分段/下拉/详情卡；ASR 13 配置、翻译 11 配置 |
-| UI 极简黑白 | ✅ 模拟器 | 18 张截图 |
+| UI 极简黑白 | ✅ 模拟器 | 19 张截图 |
 | 隐私安全 | ✅ | Keystore 密文、DB 无明文、HTTPS-only、脱敏；本地离线识别不上传音频 |
-| APK 可构建安装 | ✅ | `dist/lumina-captions-v1.2.0.apk`（46.4 MB，v2，SHA-256 `0e8fbcac…a9bb5`） |
+| APK 可构建安装 | ✅ | `dist/lumina-captions-v1.3.0.apk`（46.4 MB，v2，SHA-256 `ec148f04…7da0`） |
 
 ## 阻塞与所需条件
 1. **Claude 真实复测**：用户需提供/在真机填入可用 Anthropic Key，重试原 15:38 日语视频；修复已通过模拟服务端单测。

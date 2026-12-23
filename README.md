@@ -1,4 +1,4 @@
-# Lumina 字幕（Lumina Captions）v1.2.0
+# Lumina 字幕（Lumina Captions）v1.3.0
 
 一款本地优先的 Android AI 视频字幕与翻译应用：在不下载视频、不上传完整视频的前提下，通过 **系统内部音频采集 + 实时字幕悬浮窗** 或 **视频文件后台流水线**，完成语音识别、上下文翻译、字幕编辑与多格式导出。
 
@@ -10,14 +10,22 @@
 - 设计语言：**极简黑白**（参考 Apple 软件设计：深色纯黑 `#000000` / 浅色纯白 `#FFFFFF`、中性分组灰、单一系统蓝作为链接与选中强调，状态语义色仅用于成功/警告/错误；无渐变、无光晕、无发光边框）
 - 默认语言：简体中文（`values/`），预留英文资源（`values-en/`）
 
-> **直接安装**：[`dist/lumina-captions-v1.2.0.apk`](dist/lumina-captions-v1.2.0.apk)（46,442,582 bytes ≈ 46.4 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
-> SHA-256：`7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120`
+> **直接安装**：[`dist/lumina-captions-v1.3.0.apk`](dist/lumina-captions-v1.3.0.apk)（46,445,782 bytes ≈ 46.4 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
+> SHA-256：`ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0`
 >
 > 体积由 ~16 MB 增至 ~46 MB：内置 sherpa-onnx 2.0.4 原生运行库（arm64-v8a + x86_64，压缩打包），ASR 模型不打包在 APK 内，由用户按需下载。
 
 ---
 
-## 0. v1.2.0 变更亮点
+## 0. v1.3.0 变更亮点
+
+- **翻译思考模式可关闭（大幅降低 OpenCode Go / DeepSeek 延迟）**：此前应用不发送任何 reasoning 参数，由模型/网关默认决定——实测 OpenCode Go 的 DeepSeek 默认开启思考（8 句字幕批次产生 143–242 个 reasoning tokens，耗时 4.8–10.2 秒）。v1.3.0 对 OpenCode Go 原生适配器及指向 OpenCode Go 的 OpenAI 兼容配置的 DeepSeek 模型，默认发送 `thinking: {"type": "disabled"}`；编辑对话框新增「关闭思考模式（低延迟）」开关（默认对 DeepSeek 开启，可手动关闭/开启）。网关若拒绝 `thinking` 字段（如 Claude）会在 400 时自动去掉该字段重试，不影响 JSON 模式与其它回退。新增「OpenCode Go · DeepSeek 极速」模板（`deepseek-v4.1-flash-fast` + 关闭思考）。
+- **实时字幕最终结果先出原文、后补译文**：`RealtimePipeline` 在最终 ASR 完成后立即发布原文 final（`RealtimeStateBus.publishFinalSource`），翻译完成后原地更新同一条历史/当前字幕（`publishFinalTranslation`），不再让字幕显示被翻译请求阻塞；翻译失败仍保留原文并附带错误提示。
+- 测试新增 `OpenCodeGoTest` 4 项（thinking 默认/显式关闭/400 回退/Claude 不带 thinking）与 `RealtimeStateBusTest` 3 项；离线测试 **89 → 96 项**。真实 OpenCode Go 8 句批次实测：`deepseek-v4.1-flash-fast` 关闭思考后直连 1.5–4.0 秒（冷启动一次 6.9 秒），`deepseek-v4.1-flash` 关闭思考后 2.6–4.3 秒，`reasoning_tokens=0`。
+
+---
+
+## 0.1 v1.2.0 变更亮点
 
 - **本地离线 ASR（3 选 1 按需下载安装）**：AI 服务 → 语音识别下方新增「本地语音识别模型」卡片；可选 **SenseVoiceSmall（163 MB，中/英/日/韩/粤，推荐）**、**Whisper Tiny（116 MB，约 99 种语言）**、**Whisper Base（207 MB，约 99 种语言、更慢）**。下载后校验 SHA-256、解压 int8 模型到应用私有目录；点击「使用此模型」即可切换到 `local_sherpa` 本地 Provider（无需 API Key / Base URL / 网络，HTTPS 校验与密钥校验自动跳过），也可删除未占用模型。也可通过「添加/编辑」选择本地适配器与模型。
 - **修复 Claude 视频翻译被 `max_tokens` 截断**：`AnthropicTranslator` 单次 `max_tokens` 默认由 4096 提升到 **8192**（高级设置可配 256–16384）；遇到 `stop_reason=max_tokens` 时自动将字幕批次二分递归重试（右半批自动带上左半批上下文/译文），单句仍截断时自动将上限翻倍至最多 16384 再试；`VideoProcessor` 增加通用批次自适应拆分（覆盖 OpenAI 兼容 `finish_reason=length`、Gemini MAX_TOKENS 等），长视频任务不再因单批译文过长整体失败。`ErrorCategory.TRUNCATED` 新增分类与 4 项单测。
@@ -25,7 +33,7 @@
 
 ---
 
-## 0.1 v1.1.0 变更亮点
+## 0.2 v1.1.0 变更亮点
 
 - **全新极简黑白 UI**：移除霓虹渐变、Hero 光球、彩色光晕、玻璃拟态高光与渐变文字；改版首页、底部导航、全部卡片/按钮/输入/弹窗、悬浮字幕胶囊、启动页与自适应图标；同步更新所有文案。
 - **AI 服务页重构为「分段 + 下拉」**：顶部分段控件切换「语音识别 / 翻译」，通过供应商下拉栏直接选择配置并查看详情卡；设置翻译 API 不再需要长距离滚动。编辑对话框保留全部模板与高级选项。
@@ -110,9 +118,39 @@
 
 ---
 
-## 3. 页面截图（v1.2.0，极简黑白界面）
+### 2.4 OpenCode Go 思考模式与翻译延迟实测（v1.3.0）
 
-> 截图目录：[`screenshots/`](screenshots/)（18 张，1440×3168 原始分辨率）。`01–10` 来自 v1.1.0 发布包/同版本候选构建；`11–14` 来自最终 `dist/lumina-captions-v1.2.0.apk` 的本地 ASR 验证；`15` 来自 debug 构建的 SenseVoiceSmall 本地识别验证（均为 `oppo_find_x8_ultra` AVD 竖屏）。
+**此前设置**：v1.2.0 及之前翻译请求只发送 `model`、`messages`、`temperature=0.2`、`stream=false`、`max_tokens`、`response_format`，**未发送任何 `reasoning_effort` / `thinking` 字段**；思考程度完全由 OpenCode Go/模型默认决定（`/models` 元数据：`deepseek-v4.1-flash` reasoning 支持 `effort: low/high/max`；`deepseek-v4.1-flash-fast` 额外 `toggle: true`；`claude-haiku-5-5` 默认不产生 reasoning tokens）。
+
+2026-12-23 直连 OpenCode Go 探针（同一 8 句英译中 JSON 批次，`max_tokens=2048`）：
+
+| 模型 / 请求参数 | 耗时 | reasoning_tokens | 输出内容 tokens |
+|---|---|---|---|
+| `deepseek-v4.1-flash` 默认（未传 reasoning 字段） | 4.83 s / 10.18 s | 143 / 242 | 307 / 406 |
+| `deepseek-v4.1-flash` + `thinking: {"type":"disabled"}` | 3.08 s / 4.22 s | 0 | 164 |
+| `deepseek-v4.1-flash` + `reasoning_effort: "none"` | 3.63 s / 4.26 s | 0 | 164 |
+| `deepseek-v4.1-flash-fast` 默认 | 1.63 s / 1.61 s（另一轮 6.85 s 冷启动） | 180 / 0 | 339 / 160 |
+| `deepseek-v4.1-flash-fast` + `thinking: {"type":"disabled"}` | 3.96 s（冷）/ 1.46 s | 0 | 164 |
+| `deepseek-v4.1-flash-fast` + `reasoning_effort: "none"` | 1.79 s / 1.62 s | 0 | 164 |
+| `deepseek-v4.1-flash-fast` + `enable_thinking: false` | 1.36 s / 1.42 s | 75 / 11（**被忽略**，仍思考） | 115 / 51 |
+| `claude-haiku-5-5` 默认 / `reasoning_effort: low` | 1.48–1.65 s | 0 | 74 |
+| `claude-haiku-5-5` + `thinking: {"type":"disabled"}` | HTTP 400（`thinking: cannot be represented by anthropic-messages`） | — | — |
+
+生产适配器 live 验证（`OpenCodeGoTranslator`，默认 normalize 开启 `thinking: disabled`，8 句批次）：`deepseek-v4.1-flash-fast` 冷启动一次 6.86 s、`deepseek-v4.1-flash` 2.57 s；8 条译文全部有效，usage `417 in / 160 out`（无 reasoning 输出）。延迟受网络波动影响，以上为单次/少量采样，非严格基准。
+
+**v1.3.0 实现**：
+- `OpenAiCompatibleTranslator` 支持 `extra["disableThinking"]="true"`（请求体加 `thinking: {"type":"disabled"}`），并将它放在尝试序列首位；若该请求返回 HTTP 400，下一次尝试自动去掉 `thinking` 再走原有 JSON/token/temperature 降级链。
+- `OpenCodeGoTranslator.normalize` 在配置未显式设置时，对 `deepseek*` 模型默认开启 `disableThinking`，其他模型默认关闭；通用 `openai_chat` 适配器指向 `opencode.ai/inference/go` 且模型为 DeepSeek 时同样默认关闭思考。
+- 编辑对话框（OpenCode Go 及 OpenAI 兼容翻译）新增「关闭思考模式（低延迟）」开关；保存时记录显式选择。新增模板「OpenCode Go · DeepSeek 极速」（`deepseek-v4.1-flash-fast`）。
+- 实时链路：`RealtimePipeline.processFinal` 先发布最终原文，再异步等待翻译并原地补全；`RealtimeStateBus.publishFinalSource` / `publishFinalTranslation` 不重复计数/不重复历史（3 项单测）。
+
+**未验证**：未在真机/真实音频直播链路测量端到端字幕延迟；实时先原文后译文仅由状态总线单测覆盖，未做模拟器可视化复测；`claude-haiku-5-5` 未传 thinking（默认已不思考），其它模型（GLM/Qwen/MiniMax 等）的思考开关需按各自网关行为实测。
+
+---
+
+## 3. 页面截图（v1.3.0，沿用 v1.1/v1.2 黑白截图）
+
+> 截图目录：[`screenshots/`](screenshots/)（19 张，1440×3168 原始分辨率）。`01–10` 来自 v1.1.0 发布包/同版本候选构建；`11–14` 来自 `dist/lumina-captions-v1.2.0.apk` 的本地 ASR 验证（v1.3.0 沿用）；`15` 来自 debug 构建的 SenseVoiceSmall 本地识别验证；`16` 来自 release v1.3.0 的 OpenCode Go 编辑对话框（关闭思考模式开关，默认开启）。
 
 | 首页 | AI 服务（ASR 分段 + 下拉） | ASR 供应商下拉 |
 |---|---|---|
@@ -134,13 +172,17 @@
 |---|---|---|---|---|
 | ![本地模型](screenshots/11_local_models.png) | ![下载](screenshots/12_local_model_download.png) | ![已安装](screenshots/13_local_model_installed.png) | ![Whisper 结果](screenshots/14_local_asr_result.png) | ![SenseVoice 结果](screenshots/15_local_asr_sensevoice_debug.png) |
 
+| OpenCode Go 关闭思考模式开关（v1.3.0） |
+|---|
+| ![思考模式开关](screenshots/16_opencode_thinking_toggle.png) |
+
 > `07_realtime_running.png` / `08_overlay.png` 中模拟器为 `-no-audio`，因此出现预期的静音诊断提示；悬浮窗由真实 `RealtimeCaptionService` 附着并由 `SubtitleOverlayView` 原生绘制。`10_opencode_translation_editor.png` 中原文来自内置演示 ASR 的日语示例词库，中文译文由真实 OpenCode Go 翻译生成。
 
 ---
 
 ## 4. 快速开始
 
-1. 安装 `dist/lumina-captions-v1.2.0.apk`（允许安装未知来源应用）。
+1. 安装 `dist/lumina-captions-v1.3.0.apk`（允许安装未知来源应用）。
 2. 首次打开按「权限与后台设置」授权：
    - **录音权限**：内部音频采集（Android 10+ 同样要求）与麦克风备选都需要；
    - **悬浮窗权限**：跨应用悬浮字幕；
@@ -173,7 +215,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 # Release APK（本地交付签名使用 debug keystore；商店发布请替换签名配置）
 ./gradlew :app:assembleRelease
-# 输出：app/build/outputs/apk/release/app-release.apk → dist/lumina-captions-v1.2.0.apk（约 46 MB；含本地 ASR 运行库，模型不打包）
+# 输出：app/build/outputs/apk/release/app-release.apk → dist/lumina-captions-v1.3.0.apk（约 46 MB；含本地 ASR 运行库，模型不打包）
 ```
 
 > **Windows 中文路径说明**：工程目录 `AI字幕` 含非 ASCII 字符。`gradle.properties` 已设置 `android.overridePathCheck=true`，编译/打包 APK 均正常；但 Gradle 的 `testDebugUnitTest` 测试工作进程在含中文的 classpath 下会 `ClassNotFoundException`。单元测试请在 ASCII 路径副本中运行（步骤见 [docs/testing_report.md](docs/testing_report.md)），源码无需修改。
@@ -204,7 +246,7 @@ app/src/main/java/com/lumina/captions/
 └── util/                                  # 通知、视频元数据、格式化、导航/导入总线
 app/src/debug/                              # 仅 debug 构建：测试用合成语音注入广播接收器（release 不包含）
 app/libs/                                   # sherpa-onnx-2.0.4-arm64-x86_64.aar（本地 ASR 运行库，Apache-2.0）
-app/src/test/                               # 89 项离线 JVM 单元测试（OpenCode Go 8、Claude 截断 4、本地模型目录 4 等）
+app/src/test/                               # 96 项离线 JVM 单元测试（OpenCode Go 12、Claude 截断 4、本地模型目录 4、实时状态总线 3 等）
 docs/                                       # 架构、Provider、UI、兼容性、测试、用户指南、端侧 ASR 调研
 ```
 
@@ -212,9 +254,10 @@ docs/                                       # 架构、Provider、UI、兼容性
 
 ## 7. 测试与已知限制（摘要）
 
-- **JVM 单元测试**：**89 项离线测试全部通过**（VAD 9、字幕格式 10、DeepSeek ASR 10、Provider 解析/错误分类 16、翻译 JSON 解析 13、MockWebServer 适配器合约 15、OpenCode Go 8、Claude 截断 4、本地模型目录 4）。在 ASCII 路径副本 `D:/lumina_test_copy` 运行。
+- **JVM 单元测试**：**96 项离线测试全部通过**（VAD 9、字幕格式 10、DeepSeek ASR 10、Provider 解析/错误分类 16、翻译 JSON 解析 13、MockWebServer 适配器合约 15、OpenCode Go 12、Claude 截断 4、本地模型目录 4、实时状态总线 3）。在 ASCII 路径副本 `D:/lumina_test_copy` 运行。
 - **本地 ASR 验证（v1.2.0）**：debug 构建下载并安装 SenseVoiceSmall（163 MB）与 Whisper Tiny（116 MB），两者均对 12.8 s 英文 TTS WAV 完成离线识别并生成 1 条字幕；release v1.2.0 重新下载/校验/解压 Whisper Tiny 并完成端到端视频任务（截图 11–14）；SenseVoice 结果截图 15（debug）。未测 Whisper Base 推理、真机 RTF/内存/功耗、日语真实语音与实时连续会话。
 - **真实 API 验证**：
+  - **OpenCode Go 延迟优化（v1.3.0）**：直连探针 + 生产适配器 live 8 句批次验证，关闭思考后 `reasoning_tokens=0`（详见 2.4）。
   - **OpenCode Go（v1.1.0）**：临时 live 测试 1/1 通过（40 个模型、`claude-haiku-5-5` 翻译 1.06 s、术语表生效）；release APK 内配置→测试连接→保存启用→视频任务翻译端到端通过。
   - **DeepSeek（v1.0.1）**：DeepSeek ASR 12.8 s 英文语音准确转写（`duration_ms=12800`）；`deepseek-flash` 中文翻译；release APK 内端到端通过（v1.0.1 记录保留）。
 - **模拟器实测（Android 16/17 AVD，API 37.2）**：
@@ -225,6 +268,7 @@ docs/                                       # 架构、Provider、UI、兼容性
   - 实时字幕使用真实 API 的直播音频延迟未测；实时字幕真实音频 + 真实 ASR/翻译端到端仍待真机。
   - 除 DeepSeek 与 OpenCode Go 外，其余服务商（OpenAI/Groq/Deepgram/Azure/Google/阿里云/Gemini/Claude/Qwen/GLM/MiniMax/OpenRouter/SiliconFlow）尚未用有效 Key 实测；适配器由单测/MockWebServer 覆盖。Claude 截断修复由 MockWebServer 单测覆盖，未用真实 Claude Key 复测原视频。
   - 30 分钟以上长视频、断网恢复、真实暂停/继续竞态、真实日语/中文语音质量未测。
+  - 翻译延迟优化（v1.3.0：关闭思考 + 实时先原文后译文）仅完成适配器直连 live 与单元测试；**未在真机/直播音频上做端到端延迟计时**，其它模型的思考关闭行为未逐一验证。
   - 本地 ASR 已集成 sherpa-onnx 2.0.4（arm64-v8a + x86_64）并验证 Whisper Tiny/SenseVoiceSmall（x86_64 模拟器）；**未在真机测 RTF/内存/发热**，Whisper Base 未实测，日语/中文真实语音未测，模型许可（SenseVoice FunASR 自定义许可）商用分发前需确认；真流式（WebSocket/X-ASR 等）仍未实现。
 - 已知限制：内部音频采集受系统策略约束（禁止捕获应用、DRM、通话/通知音等无法采集）；MKV/MOV 可解码性取决于设备系统解码器；本地 ASR 延迟取决于手机 CPU/模型大小（当前按请求整段解码并沿用 VAD 分片，未实现真流式）；APK 因本地运行库增至 ~46 MB；SenseVoice 模型需 ~240 MB 存储。
 

@@ -26,6 +26,7 @@ object ProviderTemplates {
     const val KEY_MINIMAL_FIELDS = "minimalFields"
     const val KEY_MAX_TOKENS = "maxTokens"
     const val KEY_MAX_TOKENS_PARAM = "maxTokensParam"
+    const val KEY_DISABLE_THINKING = "disableThinking"
     const val KEY_API_VERSION = "apiVersion"
     const val KEY_ANTHROPIC_VERSION = "anthropicVersion"
 
@@ -193,6 +194,17 @@ object ProviderTemplates {
             baseUrl = "https://opencode.ai/inference/go/openai/v1",
             model = "claude-haiku-5-5",
             extra = mapOf(KEY_JSON_MODE to "true"),
+            timeoutSeconds = 90,
+            maxConcurrency = 4,
+        ),
+        ProviderTemplate(
+            title = "OpenCode Go · DeepSeek 极速",
+            subtitle = "deepseek-v4.1-flash-fast · 关闭思考模式，字幕翻译约 1–2 秒",
+            kind = AiKind.TRANSLATION,
+            adapter = Adapters.OPENCODE_GO_CHAT,
+            baseUrl = "https://opencode.ai/inference/go/openai/v1",
+            model = "deepseek-v4.1-flash-fast",
+            extra = mapOf(KEY_JSON_MODE to "true", KEY_DISABLE_THINKING to "true"),
             timeoutSeconds = 90,
             maxConcurrency = 4,
         ),

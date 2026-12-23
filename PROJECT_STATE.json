@@ -1,9 +1,9 @@
 {
   "project": "Lumina 字幕 (Lumina Captions)",
-  "versionName": "1.2.0",
-  "versionCode": 4,
+  "versionName": "1.3.0",
+  "versionCode": 5,
   "updatedAt": "2026-12-23",
-  "phase": "Phase 5 partial — v1.2.0 adds downloadable on-device ASR models (SenseVoiceSmall, Whisper Tiny, Whisper Base via sherpa-onnx 2.0.4) and fixes Claude max_tokens truncation by splitting batches; emulator debug/release local ASR verified; real-device and Claude live retest remain pending",
+  "phase": "Phase 5 partial — v1.3.0 disables DeepSeek thinking by default for low-latency OpenCode Go translation, adds thinking toggle and fast template, publishes realtime final source before translation update; live OpenCode latency probes + adapter live test pass (96 unit tests); physical device / live audio latency / Claude live retest remain pending",
   "app": {
     "applicationId": "com.lumina.captions",
     "debugApplicationId": "com.lumina.captions.debug",
@@ -28,23 +28,38 @@
     "realApiKeysAvailable": false
   },
   "deliverables": {
-    "apk": "dist/lumina-captions-v1.2.0.apk",
-    "apkSizeBytes": 46442582,
-    "apkSha256": "7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120",
+    "apk": "dist/lumina-captions-v1.3.0.apk",
+    "apkSizeBytes": 46445782,
+    "apkSha256": "ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0",
     "apkSigning": "APK Signature Scheme v2, debug keystore (local deliverable; replace for store release)",
-    "previousApks": ["dist/lumina-captions-v1.1.0.apk", "dist/lumina-captions-v1.0.1.apk"],
+    "previousApks": [
+      "dist/lumina-captions-v1.2.0.apk",
+      "dist/lumina-captions-v1.1.0.apk",
+      "dist/lumina-captions-v1.0.1.apk"
+    ],
     "onDeviceLib": "app/libs/sherpa-onnx-2.0.4-arm64-x86_64.aar",
-    "screenshots": "screenshots/ (18 monochrome PNGs; 11-14 = local ASR release validation, 15 = SenseVoiceSmall debug validation)",
+    "screenshots": "screenshots/ (19 monochrome PNGs; 11-14 = local ASR release validation, 15 = SenseVoiceSmall debug validation, 16 = OpenCode Go thinking toggle in v1.3.0 release)",
     "docs": [
-      "AGENTS.md", "README.md", "PROGRESS.md", "PROJECT_STATE.json", "CHANGELOG.md",
-      "docs/architecture.md", "docs/api_providers.md", "docs/ui_design.md", "docs/on_device_asr.md",
-      "docs/coloros_compatibility.md", "docs/testing_report.md", "docs/user_guide.md"
+      "AGENTS.md",
+      "README.md",
+      "PROGRESS.md",
+      "PROJECT_STATE.json",
+      "CHANGELOG.md",
+      "docs/architecture.md",
+      "docs/api_providers.md",
+      "docs/ui_design.md",
+      "docs/on_device_asr.md",
+      "docs/coloros_compatibility.md",
+      "docs/testing_report.md",
+      "docs/user_guide.md"
     ]
   },
   "features": {
     "localAsr": {
       "status": "implemented and emulator-verified (debug + release)",
-      "adapters": ["local_sherpa"],
+      "adapters": [
+        "local_sherpa"
+      ],
       "models": [
         {
           "id": "sense_voice_small_int8",
@@ -55,7 +70,11 @@
           "archiveBytes": 163002883,
           "extractedBytes": 239549910,
           "sha256": "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
-          "requiredFiles": ["model.int8.onnx", "tokens.txt", "LICENSE"],
+          "requiredFiles": [
+            "model.int8.onnx",
+            "tokens.txt",
+            "LICENSE"
+          ],
           "license": "FunASR Model License 1.1 (custom)",
           "recommended": true
         },
@@ -68,7 +87,11 @@
           "archiveBytes": 116204861,
           "extractedBytes": 103609903,
           "sha256": "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1",
-          "requiredFiles": ["tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt"],
+          "requiredFiles": [
+            "tiny-encoder.int8.onnx",
+            "tiny-decoder.int8.onnx",
+            "tiny-tokens.txt"
+          ],
           "license": "MIT"
         },
         {
@@ -80,7 +103,11 @@
           "archiveBytes": 207557382,
           "extractedBytes": 160609290,
           "sha256": "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de",
-          "requiredFiles": ["base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"],
+          "requiredFiles": [
+            "base-encoder.int8.onnx",
+            "base-decoder.int8.onnx",
+            "base-tokens.txt"
+          ],
           "license": "MIT",
           "tested": false
         }
@@ -102,47 +129,78 @@
       "SAF/share import; MediaExtractor/MediaCodec 16 kHz WAV chunks; WorkManager dataSync queue; parallel ASR checkpoints; context translation with adaptive batch split; Media3 editor; single-cue retranslate/retranscribe; export 15 formats"
     ],
     "providers": {
-      "asrAdapters": ["local_sherpa", "openai_asr", "deepseek_asr", "deepgram_asr", "azure_fast_asr", "google_v1_asr", "aliyun_qwen_asr", "mock_asr"],
-      "translationAdapters": ["opencode_go_chat", "openai_chat", "gemini_chat", "anthropic_chat", "mock_translation"],
+      "asrAdapters": [
+        "local_sherpa",
+        "openai_asr",
+        "deepseek_asr",
+        "deepgram_asr",
+        "azure_fast_asr",
+        "google_v1_asr",
+        "aliyun_qwen_asr",
+        "mock_asr"
+      ],
+      "translationAdapters": [
+        "opencode_go_chat",
+        "openai_chat",
+        "gemini_chat",
+        "anthropic_chat",
+        "mock_translation"
+      ],
       "secrets": "Android Keystore AES-256-GCM; local providers require no API key"
+    },
+    "translationLatency": {
+      "status": "implemented and verified via direct probes + production adapter live test + unit tests; not measured on physical live audio",
+      "problem": "v1.2.0 sent no reasoning/thinking field; OpenCode Go DeepSeek defaults to thinking on (8-cue batch 4.83-10.18 s, reasoning 143-242 tokens)",
+      "fix": "OpenAiCompatibleTranslator supports extra disableThinking=true -> thinking:{type:disabled}, tried first with automatic 400 fallback removing thinking; OpenCodeGoTranslator defaults disableThinking for deepseek* models and generic openai_chat pointed at opencode.ai/inference/go; editor toggle; new template OpenCode Go · DeepSeek 极速 (deepseek-v4.1-flash-fast)",
+      "liveProbes": "8 cues: deepseek-v4.1-flash default 4.83/10.18 s (143/242 reasoning) -> thinking disabled 3.08/4.22 s (0 reasoning); deepseek-v4.1-flash-fast thinking disabled 1.46-3.96 s (0 reasoning); reasoning_effort none equivalent; enable_thinking false ignored; claude default 0 reasoning and rejects thinking field with 400",
+      "adapterLive": "8 cues: fast 6.855 s cold, deepseek-v4.1-flash 2.573 s; 8 valid translations, 417 in / 160 out",
+      "realtimeSourceFirst": "RealtimeStateBus.publishFinalSource publishes final source immediately; publishFinalTranslation updates current/history in place; RealtimePipeline uses two-phase publish; RealtimeStateBusTest 3 tests"
     }
   },
   "verification": {
     "unitTests": {
       "offline": {
-        "total": 89,
-        "passed": 89,
+        "total": 96,
+        "passed": 96,
         "failed": 0,
         "classes": {
-          "VadTest": 9, "SubtitleFormatterTest": 10, "DeepSeekAsrTest": 10,
-          "ProviderParsingTest": 16, "TranslationParserTest": 13, "ProviderHttpTest": 15,
-          "OpenCodeGoTest": 8, "AnthropicTruncationTest": 4, "LocalAsrCatalogTest": 4
+          "VadTest": 9,
+          "SubtitleFormatterTest": 10,
+          "DeepSeekAsrTest": 10,
+          "ProviderParsingTest": 16,
+          "TranslationParserTest": 13,
+          "ProviderHttpTest": 15,
+          "OpenCodeGoTest": 12,
+          "AnthropicTruncationTest": 4,
+          "LocalAsrCatalogTest": 4,
+          "RealtimeStateBusTest": 3
         }
       },
       "liveTemporary": {
-        "total": 5,
-        "passed": 5,
-        "note": "1 OpenCodeGoLiveTest (v1.1.0; 40 models, 362 ms testConnection, 1,062 ms translation, 541/80 tokens) + 4 DeepSeek live tests (v1.0.1). Temporary files/keys not committed."
+        "total": 6,
+        "passed": 6,
+        "note": "v1.1.0 OpenCodeGoLiveTest (40 models, 362 ms, 1,062 ms, 541/80); v1.3.0 OpenCodeGoLatencyLiveTest (8 cues thinking-disabled: fast 6,855 ms cold, deepseek-v4.1-flash 2,573 ms, 417/160 tokens, 8 valid); v1.0.1 4 DeepSeek live tests. Temporary files/keys not committed."
       },
       "note": "Executed in ASCII-path copy D:/lumina_test_copy due to CJK path test worker limitation; copy removed after run."
     },
     "releaseBuild": {
       "status": "success",
-      "versionCode": 4,
-      "versionName": "1.2.0",
-      "sizeBytes": 46442582,
-      "sha256": "7ee663bd625ce7ee3ad4159a5b84da2d90da4e6eec64abd6a71f5044c507a120",
+      "versionCode": 5,
+      "versionName": "1.3.0",
+      "sizeBytes": 46445782,
+      "sha256": "ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0",
       "signatureVerified": true,
       "debugReceiverLeaked": false,
       "realKeyLeaked": false,
-      "note": "AAR trimmed arm64+x86_64 29.5 MB; native libs compressed with useLegacyPackaging=true; build ~2m48s"
+      "note": "v1.3.0 adds thinking control + realtime two-phase publish; APK 46,445,782 B; v2 signature verified"
     },
     "emulatorVerified": [
       "debug: downloaded/installed SenseVoiceSmall (163 MB; SHA-256 verified; extracted 239.5 MB) and Whisper Tiny (116 MB); both recognized 12.8 s English WAV offline into a cue 00:00.0-00:12.8; models and local provider survive app restart",
       "debug Whisper Tiny transcript: 'Hello everyone! Welcome to Lumina Captions! Today we are testing Deep Seek Speech Recognition with a Real Audio clip! Please enjoy the video!'",
       "debug SenseVoiceSmall transcript: 'Hello, everyone. Welcome to Luminna captions. Today, we are testing deepse speech recognition with a real audio clip. Please enjoy the video.'",
       "release v1.2.0: downloaded Whisper Tiny with progress UI -> SHA-256 -> extracted -> 'Use this model' -> active local provider -> imported WAV -> video task completed -> editor shows accurate English cue (screenshots 11-14); native libs load under legacy packaging",
-      "cleanup: pm clear release and debug packages; removed pushed WAVs; emulator shut down"
+      "cleanup: pm clear release and debug packages; removed pushed WAVs; emulator shut down",
+      "v1.3.0: not re-run on emulator (UI delta: editor ToggleRow + realtime state publication covered by compile and 96 unit tests); v1.2.0 emulator debug/release verification remains latest on-device local ASR evidence"
     ],
     "notVerified": [
       "Claude real API retest of the failed 15:38 Japanese video (only MockWebServer unit tests)",
@@ -160,11 +218,14 @@
     "Non-ASCII project path requires android.overridePathCheck=true; unit tests must run in ASCII-path copy",
     "Emulator software CPU/network is slow (downloads ~1-2 MB/s; 12.8 s decode task including first model load ~10 s); real-device performance unmeasured",
     "Offline ASR is chunked VAD + whole-chunk decode, not true streaming; Real-timePipeline final still waits for cloud translation before publishing bilingual final",
-    "Release APK is signed with debug keystore; replace before store distribution"
+    "Release APK is signed with debug keystore; replace before store distribution",
+    "v1.3.0 latency optimization measured via direct probes/adapter live 8-cue batches (network-variable) and unit tests; realtime source-first display not visually re-tested on emulator/device",
+    "Thinking-disable is default only for DeepSeek models on OpenCode Go / opencode.ai generic base; other reasoning models (GLM/Qwen/MiniMax) need manual toggle and may incur one 400 fallback if unsupported"
   ],
   "nextSteps": [
-    "Retest the original 15:38 Japanese video with the user's real Claude key after installing v1.2.0 (resume from checkpoint; batches auto-split on max_tokens)",
-    "Install dist/lumina-captions-v1.2.0.apk on OPPO Find X8 Ultra; measure local ASR RTF/RAM/thermal/battery and real internal audio capture/latency",
+    "Verify v1.3.0 latency on physical device: OpenCode Go deepseek-v4.1-flash-fast + thinking disabled; measure end-to-end live subtitle latency; retest Claude real key on the original 15:38 video",
+    "Visually verify realtime source-first then translation-update on emulator/device; consider SSE streaming translation to cut remaining latency",
+    "Install dist/lumina-captions-v1.3.0.apk on OPPO Find X8 Ultra; measure local ASR RTF/RAM/thermal/battery and real internal audio capture/latency",
     "Test real Japanese/Chinese audio, Whisper Base, and compare SenseVoiceSmall vs Whisper Tiny on device; decide default",
     "Confirm SenseVoice FunASR license for commercial distribution; consider background/Wi-Fi-only download and model storage management",
     "Validate remaining providers with valid keys, 30-minute video, network interruption and pause/resume races",

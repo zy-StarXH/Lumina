@@ -404,3 +404,28 @@
 - **下载/安装**：`LocalModelManager` 用 OkHttp 带 45 分钟 callTimeout 流式下载到 `cacheDir/local_asr_downloads`，同步计算 SHA-256；`commons-compress` 解 `.tar.bz2`，只按 `requiredFiles` 白名单提取（丢弃测试 wav、fp32 权重、脚本），完成后重命名至 `files/local_asr_models/<id>/` 并清理归档；状态：`NOT_INSTALLED / DOWNLOADING / EXTRACTING / INSTALLED / FAILED`。
 - **推理适配器**：`local_sherpa`（`LocalSherpaAsrProvider`，无 API Key、无网络、无费用）。SenseVoice 语言传 `auto→""`、`zh/zh-TW→zh`、`en/ja/ko/yue` 原样；Whisper 使用 `Languages.whisperCode`（auto 为空）；单请求整段解码输出 1 个 `0..durationMs` 的 `AsrSegment`；`result.lang` 的 `<|en|>` 会被归一化。`AsrProvider.testConnection` 校验模型文件并加载 `OfflineRecognizer`。
 - **Claude `max_tokens` 扩展**：Anthropic 模板新增 `maxTokens=8192`；编辑器高级设置可改 256–16384；`AnthropicTranslator` 在 `stop_reason=max_tokens` 时递归二分批次/单句翻倍重试，详见 `docs/architecture.md` 第 10 节。
+
+---
+
+## 14. OpenCode Go 思考模式与延迟优化（v1.3.0）
+
+- **模型元数据（2026-12-23 `/models`，41 个模型）**：`GET /inference/go/openai/v1/models` 返回每个模型的 `capabilities.reasoning`：
+  - `deepseek-v4.1-flash`：`supported=true, effort=["low","high","max"]`，`temperature=true`；
+  - `deepseek-v4.1-flash-fast`：`supported=true, toggle=true, effort=["low","high","max"]`；
+  - `claude-haiku-5-5`：`supported=true, toggle=true, effort=["low","medium","high","xhigh","max"]`，`temperature=false`（实测默认不产生 reasoning tokens）；
+  - `glm-5.3-flash`、`minimax-m3.1-flash`、`qwen3.8-flash`、`mimo-v2.6-flash` 等亦声明 reasoning 能力。
+- **请求参数**：OpenCode Go 的 OpenAI 兼容端点接受 `thinking: {"type":"disabled"}` 关闭思考（实测 `deepseek-v4.1-flash` 与 `deepseek-v4.1-flash-fast` 均生效，`usage.completion_tokens_details.reasoning_tokens=0`）；`reasoning_effort: "none"` 对 `deepseek-v4.1-flash-fast` 同样有效；`enable_thinking: false` 被忽略（仍产生 reasoning tokens）。`claude-haiku-5-5` 收到 `thinking` 字段返回 HTTP 400（`thinking: cannot be represented by anthropic-messages; use scoped provider_options...`），因此不能对所有模型无条件发送。
+- **默认值**：应用此前（v1.1/v1.2）未传任何思考控制参数，DeepSeek 默认开启思考（8 句批次直连探针：4.83–10.18 秒，reasoning 143–242 tokens）。v1.3.0 对 OpenCode Go 的 `deepseek*` 模型默认发送 `thinking: {"type":"disabled"}`，其它模型默认不发送；如网关拒绝，`OpenAiCompatibleTranslator` 的 400 回退链会自动去掉 `thinking` 重试（最多多一次 400 往返）。
+- **延迟实测（8 句英译中，JSON 模式，`max_tokens=2048`）**：
+
+| 模型/参数 | 耗时 | reasoning tokens | 备注 |
+|---|---|---|---|
+| `deepseek-v4.1-flash` 默认 | 4.83 / 10.18 s | 143 / 242 | 应用旧行为 |
+| `deepseek-v4.1-flash` + thinking disabled | 3.08 / 4.22 s | 0 | 质量一致 |
+| `deepseek-v4.1-flash-fast` 默认 | 1.63 / 1.61 s（冷启动 6.85 s） | 180 / 0 | 网关默认可能仍思考 |
+| `deepseek-v4.1-flash-fast` + thinking disabled | 3.96 s（冷）/ 1.46 s | 0 | 推荐组合 |
+| `claude-haiku-5-5` 默认 | 1.48–1.65 s | 0 | 默认不思考，不能发送 thinking 字段 |
+| 生产适配器 live（fast / 非 fast，thinking disabled） | 6.86 s（冷）/ 2.57 s | 0 | 8 条有效，usage 417/160 |
+
+- **编辑器**：OpenCode Go 与 OpenAI 兼容翻译新增「关闭思考模式（低延迟）」开关；`disableThinking` 保存在 `ProviderConfig.extra`（`"true"/"false"`）；对 OpenCode Go 的 DeepSeek 模型未显式设置时默认开启。新增模板「OpenCode Go · DeepSeek 极速」（`deepseek-v4.1-flash-fast`）。
+- **未验证**：`glm/qwen/minimax/mimo` 等的 `thinking` 兼容性；Claude 的准确关闭写法（默认已 0 reasoning，应用不发送该字段）。

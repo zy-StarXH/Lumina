@@ -346,3 +346,37 @@ OPENCODE_API_KEY='<runtime-only>' ./gradlew :app:testDebugUnitTest --tests '*Ope
 - 未用真机/真实直播音频测量端到端字幕延迟；实时先原文后译文只做了状态总线单测，未做模拟器界面可视化复测。
 - live 延迟为少量样本（网络波动明显，冷启动 6.9 s vs 热请求 1.5 s），不是严格基准；未测 GLM/Qwen/MiniMax 等其他模型的 thinking 兼容性。
 - 其它既有未验证项（真机 ColorOS、Claude 真实复测、本地 ASR 真机性能、其他服务商 Key、30 min 视频）仍保留。
+
+---
+
+## 12. v1.4.0 增量验证（内置字幕播放器 + 实时低延迟与自动暂停）
+
+### 12.1 夸克实时字幕调研对照
+- 夸克网盘/本地视频 AI 字幕：先取完整音轨离线/准实时分段转写 + 翻译 + 时间轴渲染；客户端内置 `asr_sense_voice_codec.onnx`（第三方拆解为 SenseVoice-Small INT8 ONNX，与 Lumina `local_sherpa` SenseVoiceSmall 同源）。
+- 跨 App 内部音频采集（AudioPlaybackCapture）只能获得已播放出的 PCM，拿不到未来未播放的音频；阿里「睿译宝」同传公开标注字幕延时 2–3 秒。Lumina 因此分两条路径：内置播放器复用 `VideoProcessor` 提前解码整条音轨生成字幕（暂停即停）；实时悬浮窗采用「边说边译并行 + 预翻译缓存 + 自动暂停止损」。
+- 参考链接：夸克网盘官网、`zhuanlan.zhihu.com/p/2048179078096754447`、`help.aliyun.com/zh/rtb/realtime-overview`、`developer.android.com/reference/android/media/AudioPlaybackConfiguration`。
+
+### 12.2 离线单测（116/116 通过，ASCII 副本）
+- 新增 `PlayerCueLookupTest` 6：边界 `[start, end)`、重叠句取最晚开始、正/负偏移、乱序输入与零时长句、偏移文案。
+- 新增 `ExternalPauseStateMachineTest` 6：无活跃播放器+静音 1.2s 触发、纯静音 1.5s 兜底、200ms 响亮/活跃播放器恢复、短促声不误恢复、禁用或手动暂停不触发、麦克风模式仅静音触发。
+- 新增 `RealtimePipelineTest` 4：第 1 句 MT 慢时第 2 句 ASR 已并发完成且译文不错贴；interim 预翻译命中 final 时 MT 只调用 1 次；手动暂停取消在途请求且旧 epoch 结果被忽略；非协作 native decode 结果在 epoch 变化后丢弃。
+- `VadTest` +2：`reset(preserveClock=true)` 保持 segmentId 与时间轴单调；极速档 380ms 尾静音切分与运行时切档不重置时钟。
+- `SubtitleFormatterTest` +2：正偏移跨 SRT/VTT/ASS/JSON/TXT 一致、负偏移过滤与 0 钳制、默认 0 与旧输出一致。
+
+### 12.3 构建与签名
+- `./gradlew :app:assembleRelease`（JDK 21 `D:\andriod_studio\jbr`）成功；`versionCode 6`、`versionName 1.4.0`；Room schema `2.json` 生成。
+- `dist/lumina-captions-v1.4.0.apk`：46,521,678 bytes，SHA-256 `0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`，`apksigner verify --verbose` v2 = true。
+
+### 12.4 模拟器端到端验证（AVD `oppo_find_x8_ultra`，release + debug）
+- **升级迁移**：先安装 v1.3.0 并用 sqlite3 写入 2 条已完成任务与 7 条双语字幕 → `adb install -r v1.4.0` → 启动后 `PRAGMA user_version = 2`，`video_tasks` 新增 `subtitleOffsetMs`、`lastPositionMs`，3 条任务（含真实导入任务 3）与字幕完整保留；首页最近任务与视频页列表正常显示。
+- **播放器**：通过 DocumentsUI 真实导入 `sample-30s.mp4`（演示 ASR/翻译生成 3 条字幕）；从首页最近任务与视频卡「播放视频」进入；ExoPlayer 播放画面流畅，双语字幕叠加、控制栏自动隐藏且字幕避让；切换「译文」仅显示译文；字幕偏移 `+0.5s` 写入数据库并显示 `偏移 +0.5s`；`lastPositionMs=835` 退出重进从 `00:01` 续播；全屏切横屏沉浸（AVD 面板原生横向）；任务 2（失效 Uri）显示纯黑提示卡且「重新选择视频文件」拉起 DocumentsUI。
+- **导出偏移**：编辑器导出 SRT 并 `cat` 校验：数据库 cue `80–12420ms` → 导出 `00:00:00,580 --> 00:00:12,920`，3 条均精确 +500ms。
+- **实时自动暂停（debug，`-no-audio`）**：启动内部音频实时字幕后约 1.5s 自动进入「外部已暂停」并显示停止请求文案；期间 `DEBUG_INJECT_CHUNK` 注入被忽略；关闭自动暂停开关 → 手动暂停 → 恢复 → 注入 chunk 正常输出「已确认」字幕。
+- **验证中修复**：错误提示卡与中央控制按钮重叠；Material3 `Slider` 在宽屏下 thumb 越界 → 自绘细轨道进度条；EditorScreen 偏移弹窗括号位置与变量声明顺序。
+- 清理：`pm clear` release/debug 包、删除模拟器测试媒体与导出 SRT、删除 ASCII 测试副本与临时脚本、`adb emu kill` 关闭模拟器。
+
+### 12.5 未验证/局限
+- 真机 OPPO Find X8 Ultra / ColorOS 16：真实内部音频下的极速档端到端延迟、真实视频 App 暂停/恢复触发的自动暂停与声音自动恢复（`-no-audio` 模拟器无法产生真实声音与播放器状态变化）。
+- 播放器「未完成任务暂停即暂停后台生成」仅编译与代码路径验证（演示任务完成太快未形成暂停窗口）；30 min+ 长视频、4K/HDR、MKV/MOV、后台/锁屏播放未在真机验证；真机竖屏退出全屏方向恢复（AVD 面板默认横屏）。
+- ASS/VTT/TXT/JSON 导出偏移由单测覆盖（SRT 已在模拟器实测）；实时其它服务商（GLM/Qwen/MiniMax）与 Claude 真实 Key 复测、本地 ASR 真机性能等前版未验证项继续保留。
+

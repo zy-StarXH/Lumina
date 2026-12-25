@@ -63,6 +63,8 @@ data class VideoTaskEntity(
     val errorMessage: String?,
     val chunkCount: Int,
     val completedChunksJson: String,
+    val subtitleOffsetMs: Long = 0L,
+    val lastPositionMs: Long = 0L,
     val createdAt: Long,
     val updatedAt: Long,
 )

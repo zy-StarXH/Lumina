@@ -68,6 +68,8 @@ import com.lumina.captions.ui.editor.EditorViewModel
 import com.lumina.captions.ui.home.HomeScreen
 import com.lumina.captions.ui.home.HomeViewModel
 import com.lumina.captions.ui.permissions.PermissionsScreen
+import com.lumina.captions.ui.player.PlayerScreen
+import com.lumina.captions.ui.player.PlayerViewModel
 import com.lumina.captions.ui.providers.ProvidersScreen
 import com.lumina.captions.ui.providers.ProvidersViewModel
 import com.lumina.captions.ui.realtime.RealtimeScreen
@@ -129,6 +131,7 @@ fun LuminaRoot(container: AppContainer) {
                     viewModel = vm,
                     onNavigate = { route -> navController.navigateTab(route) },
                     onOpenEditor = { taskId -> navController.navigate("editor/$taskId") },
+                    onOpenPlayer = { taskId -> navController.navigate("player/$taskId") },
                 )
             }
             composable("realtime") {
@@ -146,6 +149,7 @@ fun LuminaRoot(container: AppContainer) {
                     onOpenEditor = { taskId -> navController.navigate("editor/$taskId") },
                     onOpenProviders = { navController.navigate("providers") },
                     onOpenPermissions = { navController.navigate("permissions") },
+                    onOpenPlayer = { taskId -> navController.navigate("player/$taskId") },
                 )
             }
             composable("settings") {
@@ -171,7 +175,21 @@ fun LuminaRoot(container: AppContainer) {
                 val vm: EditorViewModel = rememberLuminaViewModel(key = "editor_$taskId") {
                     EditorViewModel(container, taskId)
                 }
-                EditorScreen(viewModel = vm, onBack = { navController.popBackStack() })
+                EditorScreen(viewModel = vm, onBack = { navController.popBackStack() }, onOpenPlayer = { id -> navController.navigate("player/$id") })
+            }
+            composable(
+                route = "player/{taskId}",
+                arguments = listOf(navArgument("taskId") { type = NavType.LongType }),
+            ) { entry ->
+                val taskId = entry.arguments?.getLong("taskId") ?: 0L
+                val vm: PlayerViewModel = rememberLuminaViewModel(key = "player_$taskId") {
+                    PlayerViewModel(container, taskId)
+                }
+                PlayerScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                    onOpenEditor = { id -> navController.navigate("editor/$id") },
+                )
             }
         }
 

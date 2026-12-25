@@ -83,6 +83,8 @@ import com.lumina.captions.domain.model.Languages
 import com.lumina.captions.domain.model.OverlayConfig
 import com.lumina.captions.domain.model.ProviderConfig
 import com.lumina.captions.domain.model.SubtitleDisplayMode
+import com.lumina.captions.domain.model.RealtimeLatencyProfile
+import com.lumina.captions.ui.components.GlassSwitch
 import com.lumina.captions.overlay.SubtitleOverlayController
 import com.lumina.captions.realtime.RealtimeCaptionService
 import com.lumina.captions.realtime.RealtimeStatus
@@ -233,6 +235,10 @@ fun RealtimeScreen(
                     onTargetLanguage = viewModel::setTargetLanguage,
                     onSubtitleMode = viewModel::setSubtitleMode,
                     onCaptureMode = viewModel::setCaptureMode,
+                    latencyProfile = RealtimeLatencyProfile.fromName(settings.realtimeLatencyProfile),
+                    onLatencyProfile = { profile -> viewModel.updateSettings { it.copy(realtimeLatencyProfile = profile.name) } },
+                    autoPauseEnabled = settings.autoPauseOnExternalSilence,
+                    onAutoPauseChange = { enabled -> viewModel.updateSettings { it.copy(autoPauseOnExternalSilence = enabled) } },
                     onOpenProviders = onOpenProviders,
                     onStart = beginStart,
                     onPause = { viewModel.pause(context) },
@@ -288,7 +294,12 @@ fun RealtimeScreen(
             }
 
             item(key = "preview") {
-                RealtimePreviewCard(current = state.current, mode = settings.subtitleMode, paused = state.paused)
+                RealtimePreviewCard(
+                    current = state.current,
+                    mode = settings.subtitleMode,
+                    paused = state.paused || state.autoPaused,
+                    autoPaused = state.autoPaused,
+                )
             }
 
             item(key = "style") {
@@ -402,6 +413,10 @@ private fun RealtimeControlCard(
     onTargetLanguage: (String) -> Unit,
     onSubtitleMode: (SubtitleDisplayMode) -> Unit,
     onCaptureMode: (CaptureMode) -> Unit,
+    latencyProfile: RealtimeLatencyProfile,
+    onLatencyProfile: (RealtimeLatencyProfile) -> Unit,
+    autoPauseEnabled: Boolean,
+    onAutoPauseChange: (Boolean) -> Unit,
     onOpenProviders: () -> Unit,
     onStart: () -> Unit,
     onPause: () -> Unit,
@@ -422,6 +437,7 @@ private fun RealtimeControlCard(
         state.status == RealtimeStatus.ERROR -> "实时字幕已停止"
         state.status == RealtimeStatus.STARTING -> "正在准备音频采集…"
         state.paused -> "字幕已暂停"
+        state.autoPaused -> "外部播放已暂停 · 已停止请求"
         state.status == RealtimeStatus.RUNNING -> "正在聆听视频声音"
         state.status == RealtimeStatus.STOPPING -> "正在结束…"
         else -> "准备开始实时字幕"
@@ -461,6 +477,7 @@ private fun RealtimeControlCard(
                     Spacer(Modifier.width(7.dp))
                     Text(
                         when {
+                            state.autoPaused -> "外部已暂停"
                             state.status == RealtimeStatus.RUNNING && !state.paused -> "LIVE 识别中"
                             else -> state.status.labelZh
                         },
@@ -469,7 +486,9 @@ private fun RealtimeControlCard(
                     )
                 }
                 GlassChip(
-                    text = state.latencyMs?.let { "延迟 ${"%.1f".format(it / 1000f)}s" } ?: "延迟自动测量",
+                    text = state.translationLatencyMs?.let { "译文 ${"%.1f".format(it / 1000f)}s" }
+                        ?: state.latencyMs?.let { "原文 ${"%.1f".format(it / 1000f)}s" }
+                        ?: "延迟自动测量",
                     accent = extra.info,
                     leadingDot = false,
                 )
@@ -561,6 +580,48 @@ private fun RealtimeControlCard(
             color = colors.onSurfaceVariant,
             lineHeight = 16.sp,
         )
+
+        Spacer(Modifier.height(16.dp))
+        Text("识别延迟档位", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RealtimeLatencyProfile.entries.forEach { profile ->
+                GlassChip(
+                    text = profile.labelZh,
+                    selected = latencyProfile == profile,
+                    onClick = { onLatencyProfile(profile) },
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when (latencyProfile) {
+                RealtimeLatencyProfile.LOW_LATENCY -> "句尾静音约 0.38s 即定稿，临时片约 1.2s；识别与翻译并行、预译结果自动复用，最省等待。"
+                RealtimeLatencyProfile.BALANCED -> "句尾静音约 0.50s 定稿，临时片约 1.5s；兼顾断句完整与出字速度。"
+                RealtimeLatencyProfile.ECONOMY -> "句尾静音约 0.62s 定稿，临时片约 2.0s；减少识别次数，最省模型额度。"
+            } + (if (active) "（运行中切换即时生效）" else ""),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("外部暂停时自动停止请求（省额度）", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (state.autoPaused) "已检测到外部播放暂停：模型请求已停止，恢复播放自动继续"
+                    else "结合系统播放器状态与静音检测，暂停约 1.2–1.5s 后停止识别翻译，恢复声音自动继续",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (state.autoPaused) extra.warning else colors.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            GlassSwitch(checked = autoPauseEnabled, onCheckedChange = onAutoPauseChange)
+        }
         Spacer(Modifier.height(14.dp))
 
         // Active services
@@ -676,6 +737,7 @@ private fun RealtimePreviewCard(
     current: RealtimeSubtitle?,
     mode: SubtitleDisplayMode,
     paused: Boolean,
+    autoPaused: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val extra = LuminaTheme.extra
@@ -693,6 +755,7 @@ private fun RealtimePreviewCard(
         ) {
             Text("实时字幕预览", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
             when {
+                autoPaused -> GlassChip(text = "外部已暂停", accent = extra.warning, leadingDot = true, selected = true)
                 paused -> GlassChip(text = "已暂停", accent = extra.warning, leadingDot = true, selected = true)
                 current == null -> GlassChip(text = "等待语音", leadingDot = true)
                 current.isFinal -> GlassChip(text = "已确认", accent = extra.success, selected = true, leadingDot = true)

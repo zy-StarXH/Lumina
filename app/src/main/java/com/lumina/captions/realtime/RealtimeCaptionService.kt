@@ -32,6 +32,7 @@ import com.lumina.captions.domain.model.AiKind
 import com.lumina.captions.domain.model.AppSettings
 import com.lumina.captions.domain.model.CaptureMode
 import com.lumina.captions.domain.model.PerformanceMode
+import com.lumina.captions.domain.model.RealtimeLatencyProfile
 import com.lumina.captions.overlay.OverlayRenderState
 import com.lumina.captions.overlay.SubtitleOverlayController
 import com.lumina.captions.provider.AiGateway
@@ -78,6 +79,9 @@ class RealtimeCaptionService : Service() {
     private var projection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
     private var stopJob: Job? = null
+    private var externalMonitor: ExternalPlaybackMonitor? = null
+    @Volatile
+    private var lastLoudElapsedMs = 0L
 
     @Volatile
     private var generation = 0
@@ -133,7 +137,7 @@ class RealtimeCaptionService : Service() {
                 .map { state ->
                     listOf(
                         state.status, state.paused, state.current, state.pipelineWarning,
-                        state.captureWarning, state.error, state.captureMode,
+                        state.captureWarning, state.error, state.captureMode, state.autoPaused,
                     )
                 }
                 .distinctUntilChanged()
@@ -341,8 +345,11 @@ class RealtimeCaptionService : Service() {
                 powerSaver = settings.performanceMode == PerformanceMode.POWER_SAVER,
             )
 
+            lastLoudElapsedMs = SystemClock.elapsedRealtime()
             RealtimeStateBus.update { state ->
                 state.copy(
+                    autoPaused = false,
+                    translationLatencyMs = null,
                     status = RealtimeStatus.RUNNING,
                     message = if (mode == CaptureMode.INTERNAL_AUDIO) {
                         "正在实时识别内部音频；切换到视频 App 即可看到悬浮字幕"
@@ -375,6 +382,7 @@ class RealtimeCaptionService : Service() {
                 asrProviderId = asr.id,
                 translationProviderId = translation.id,
                 tempParentDir = cacheDir,
+                isLocalAsr = asr.isLocal,
                 audioStartElapsedMs = startElapsed,
                 onFatalError = { message ->
                     if (startGeneration == generation) mainScope.launch { handleFatalError(message) }
@@ -391,6 +399,7 @@ class RealtimeCaptionService : Service() {
             if (startGeneration != generation) return
             pipeline = newPipeline
             newPipeline.start()
+            startExternalMonitorForMode(mode)
             if (BuildConfig.DEBUG) {
                 debugChunkInjector = { debugInjectSyntheticChunk() }
             }
@@ -439,7 +448,14 @@ class RealtimeCaptionService : Service() {
     ) {
         captureJob?.cancel()
         captureJob = mainScope.launch(Dispatchers.IO) {
-            val vad = OnlineVadSegmenter(sampleRate = audioCapture.sampleRate)
+            var appliedProfile = RealtimeLatencyProfile.fromName(settingsRepository.settings.value.realtimeLatencyProfile)
+            val vad = OnlineVadSegmenter(
+                sampleRate = audioCapture.sampleRate,
+                endSilenceMs = appliedProfile.endSilenceMs,
+                preRollMs = appliedProfile.preRollMs,
+                interimIntervalMs = appliedProfile.interimIntervalMs,
+                maxSegmentMs = appliedProfile.maxSegmentMs,
+            )
             val buffer = ByteArray(1280) // 40 ms of 16 kHz mono PCM16
             var silentMs = 0L
             var silenceWarned = false
@@ -447,8 +463,13 @@ class RealtimeCaptionService : Service() {
             var lastSilenceCheck = 0L
             try {
                 while (isActive) {
+                    val wantedProfile = RealtimeLatencyProfile.fromName(settingsRepository.settings.value.realtimeLatencyProfile)
+                    if (wantedProfile != appliedProfile) {
+                        vad.applyProfile(wantedProfile)
+                        appliedProfile = wantedProfile
+                    }
                     if (vadResetRequested) {
-                        vad.reset()
+                        vad.reset(preserveClock = true)
                         vadResetRequested = false
                     }
                     val read = audioCapture.read(buffer)
@@ -457,10 +478,14 @@ class RealtimeCaptionService : Service() {
                             silentMs = 0
                             continue
                         }
-                        val chunks = vad.accept(buffer, read)
-                        for (chunk in chunks) realtimePipeline.onChunk(chunk)
-
+                        val rmsNow = pcm16Rms(buffer, read)
                         val now = SystemClock.elapsedRealtime()
+                        if (rmsNow > 0.0045f) lastLoudElapsedMs = now
+                        val chunks = vad.accept(buffer, read)
+                        val stamped = if (chunks.isEmpty()) chunks
+                            else chunks.map { it.copy(capturedEndElapsedMs = now) }
+                        for (chunk in stamped) realtimePipeline.onChunk(chunk)
+
                         if (now - lastStateAt >= 60L || chunks.isNotEmpty()) {
                             lastStateAt = now
                             val rms = pcm16Rms(buffer, read)
@@ -483,7 +508,7 @@ class RealtimeCaptionService : Service() {
                                 }
                             } else {
                                 silentMs += frameMs
-                                if (silentMs >= SILENCE_WARNING_MS && !silenceWarned) {
+                                if (silentMs >= SILENCE_WARNING_MS && !silenceWarned && !RealtimeStateBus.state.value.autoPaused) {
                                     silenceWarned = true
                                     RealtimeStateBus.update { it.copy(captureWarning = silenceWarningText(mode)) }
                                 }
@@ -527,21 +552,70 @@ class RealtimeCaptionService : Service() {
     }
 
     private fun setPaused(pause: Boolean) {
-        if (!running || paused == pause) return
+        if (!running || (paused == pause && !RealtimeStateBus.state.value.autoPaused)) return
         paused = pause
         vadResetRequested = true
+        externalMonitor?.manualReset()
         pipeline?.setPaused(pause)
         RealtimeStateBus.update { state ->
             state.copy(
                 paused = pause,
+                autoPaused = false,
                 status = if (pause) RealtimeStatus.PAUSED else RealtimeStatus.RUNNING,
-                message = if (pause) "已暂停识别；音频采集保持连接但不会发送请求" else "已恢复实时识别",
+                message = if (pause) "已暂停识别，在途与排队请求已停止" else "已恢复实时识别",
                 isSpeaking = false,
                 amplitude = 0f,
             )
         }
         if (pause) {
             RealtimeStateBus.update { it.copy(captureWarning = null) }
+        }
+        refreshNotification()
+        overlayController.updateRender(RealtimeStateBus.state.value.toOverlayRender())
+    }
+
+    private fun startExternalMonitorForMode(mode: CaptureMode) {
+        externalMonitor?.stop()
+        val internalMode = mode == CaptureMode.INTERNAL_AUDIO
+        externalMonitor = ExternalPlaybackMonitor(
+            context = this,
+            scope = mainScope,
+            stateMachine = ExternalPauseStateMachine(internalAudioMode = internalMode),
+            enabledProvider = { running && !starting && lastSettings.autoPauseOnExternalSilence },
+            manualPausedProvider = { paused || !running },
+            loudProvider = { SystemClock.elapsedRealtime() - lastLoudElapsedMs <= 250L },
+            onAutoPauseChange = { autoPause -> setExternalAutoPaused(autoPause) },
+        )
+        externalMonitor?.start()
+    }
+
+    private fun setExternalAutoPaused(autoPause: Boolean) {
+        if (!running || paused) return
+        if (autoPause) {
+            vadResetRequested = true
+            pipeline?.setPaused(true)
+            RealtimeStateBus.update { state ->
+                state.copy(
+                    autoPaused = true,
+                    captureWarning = null,
+                    isSpeaking = false,
+                    amplitude = 0f,
+                    message = "外部播放已暂停，已停止请求以节省额度（恢复播放自动继续）",
+                )
+            }
+        } else {
+            vadResetRequested = true
+            lastLoudElapsedMs = SystemClock.elapsedRealtime()
+            pipeline?.setPaused(false)
+            RealtimeStateBus.update { state ->
+                state.copy(
+                    autoPaused = false,
+                    captureWarning = null,
+                    status = RealtimeStatus.RUNNING,
+                    paused = false,
+                    message = "已检测到播放恢复，继续实时字幕",
+                )
+            }
         }
         refreshNotification()
         overlayController.updateRender(RealtimeStateBus.state.value.toOverlayRender())
@@ -616,11 +690,13 @@ class RealtimeCaptionService : Service() {
                 pcm = pcm,
                 isFinal = true,
                 reason = FinalReason.FLUSH,
+                capturedEndElapsedMs = SystemClock.elapsedRealtime() - 1_200L,
             )
         )
     }
 
     private fun cleanupCaptureAndPipeline() {
+        externalMonitor?.stop()
         captureJob?.cancel()
         captureJob = null
         pipeline?.stop()
@@ -660,8 +736,12 @@ class RealtimeCaptionService : Service() {
         status = status,
         source = current?.source.orEmpty(),
         translation = current?.translation.orEmpty(),
-        paused = paused || status == RealtimeStatus.PAUSED,
-        warning = pipelineWarning ?: captureWarning,
+        paused = paused || status == RealtimeStatus.PAUSED || autoPaused,
+        autoPaused = autoPaused,
+        warning = when {
+            autoPaused -> "外部播放已暂停，已停止请求（恢复播放自动继续）"
+            else -> pipelineWarning ?: captureWarning
+        },
         error = error,
         latencyMs = latencyMs,
         amplitude = amplitude,

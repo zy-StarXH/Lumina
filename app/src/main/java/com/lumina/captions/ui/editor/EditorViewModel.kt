@@ -55,6 +55,13 @@ class EditorViewModel(
         _message.value = null
     }
 
+    fun updateSubtitleOffset(offsetMs: Long) {
+        viewModelScope.launch {
+            taskRepository.updateSubtitleOffset(taskId, offsetMs)
+        }
+    }
+
+
     fun saveCue(
         cue: SubtitleCue,
         startMs: Long,
@@ -196,7 +203,8 @@ class EditorViewModel(
             _exporting.value = true
             try {
                 val list = cues.value
-                val text = SubtitleFormatter.build(list, format, content)
+                val offsetMs = task.value?.subtitleOffsetMs ?: 0L
+                val text = SubtitleFormatter.build(list, format, content, offsetMs = offsetMs)
                 if (text.isBlank()) {
                     _message.value = "当前内容模式下没有可导出的字幕（译文为空时请先翻译或选择双语/原文）"
                     return@launch
@@ -205,7 +213,7 @@ class EditorViewModel(
                     val stream = resolver.openOutputStream(uri, "wt") ?: error("无法打开导出文件")
                     stream.bufferedWriter(Charsets.UTF_8).use { it.write(text) }
                 }
-                _message.value = "已导出 ${format.labelZh}（${content.labelZh}），共 ${SubtitleFormatter.visibleCues(list, content).size} 条"
+                _message.value = "已导出 ${format.labelZh}（${content.labelZh}），共 ${SubtitleFormatter.visibleCues(list, content, offsetMs).size} 条"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

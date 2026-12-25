@@ -68,6 +68,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigate: (String) -> Unit,
     onOpenEditor: (Long) -> Unit,
+    onOpenPlayer: (Long) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
@@ -261,7 +262,7 @@ fun HomeScreen(
                                 TaskRow(
                                     task = task,
                                     onClick = {
-                                        if (task.status == TaskStatus.COMPLETED) onOpenEditor(task.id) else onNavigate("video")
+                                        if (task.status == TaskStatus.COMPLETED) onOpenPlayer(task.id) else onNavigate("video")
                                     },
                                 )
                             }

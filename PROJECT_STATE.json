@@ -1,9 +1,9 @@
 {
   "project": "Lumina 字幕 (Lumina Captions)",
-  "versionName": "1.3.0",
-  "versionCode": 5,
-  "updatedAt": "2026-12-23",
-  "phase": "Phase 5 partial — v1.3.0 disables DeepSeek thinking by default for low-latency OpenCode Go translation, adds thinking toggle and fast template, publishes realtime final source before translation update; live OpenCode latency probes + adapter live test pass (96 unit tests); physical device / live audio latency / Claude live retest remain pending",
+  "versionName": "1.4.0",
+  "versionCode": 6,
+  "updatedAt": "2026-12-26",
+  "phase": "Phase 5 partial — v1.4.0 adds built-in subtitle player (Media3 ExoPlayer, monochrome controls, bilingual/original/translation modes, fullscreen landscape, resume position, offset adjust + export offset, source rebind, pause-pauses-generation), realtime latency profiles + parallel ASR/MT + pre-translation cache + epoch cancellation + external playback auto-pause; 116 unit tests; emulator migration/player/export/realtime checks; physical device live latency and real Claude/provider retests remain pending",
   "app": {
     "applicationId": "com.lumina.captions",
     "debugApplicationId": "com.lumina.captions.debug",
@@ -28,17 +28,18 @@
     "realApiKeysAvailable": false
   },
   "deliverables": {
-    "apk": "dist/lumina-captions-v1.3.0.apk",
-    "apkSizeBytes": 46445782,
-    "apkSha256": "ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0",
+    "apk": "dist/lumina-captions-v1.4.0.apk",
+    "apkSizeBytes": 46521678,
+    "apkSha256": "0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596",
     "apkSigning": "APK Signature Scheme v2, debug keystore (local deliverable; replace for store release)",
     "previousApks": [
+      "dist/lumina-captions-v1.3.0.apk",
       "dist/lumina-captions-v1.2.0.apk",
       "dist/lumina-captions-v1.1.0.apk",
       "dist/lumina-captions-v1.0.1.apk"
     ],
     "onDeviceLib": "app/libs/sherpa-onnx-2.0.4-arm64-x86_64.aar",
-    "screenshots": "screenshots/ (19 monochrome PNGs; 11-14 = local ASR release validation, 15 = SenseVoiceSmall debug validation, 16 = OpenCode Go thinking toggle in v1.3.0 release)",
+    "screenshots": "screenshots/ (30 PNGs; 17-29 = v1.4.0 player/realtime/export/migration checks)",
     "docs": [
       "AGENTS.md",
       "README.md",

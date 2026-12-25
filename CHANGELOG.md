@@ -2,6 +2,44 @@
 
 All notable changes to Lumina 字幕 are documented here. Format follows Keep a Changelog; versions use SemVer.
 
+## [1.4.0] — 2026-12-26
+
+### Added
+- **内置字幕播放器（`ui/player/`）**：从首页最近任务、视频任务卡片「播放视频」/「边生成边播」或编辑器顶栏「播放视频」进入独立播放路由 `player/{taskId}`。Media3 ExoPlayer + `PlayerView(useController=false)`（SurfaceView 硬解、隐藏内置字幕轨）纯黑极简观影界面：自绘控制栏（返回/标题/倍速 0.5x–3.0x/偏移/编辑、中央快退 10s·播放暂停·快进 10s、底部进度条与时间/原文·译文·双语切换/字号四档/三档底色/填满·适应/全屏）；单击显隐控制栏、双击左右快进快退 10s、播放中 3.5s 自动隐藏；控制栏显示时字幕自动抬高避让；全屏沉浸（隐藏系统栏、`FLAG_KEEP_SCREEN_ON`、横屏视频自动切 `SENSOR_LANDSCAPE`、返回键先退全屏）。
+- **字幕时间轴偏移**：播放器与编辑器弹窗支持 `±0.1s / ±0.5s / ±1.0s / 归零` 微调，保存到任务 `subtitleOffsetMs`（正数=字幕延后，负数=提前）；播放按偏移后的时间窗显示；`SubtitleFormatter.build(..., offsetMs)` 统一作用于 SRT/ASS/VTT/TXT/JSON 导出（平移后 `<=0` 的字幕过滤、起点钳制到 0）；编辑页导出弹窗与提示同步显示。
+- **播放进度记忆与文件失效重绑**：暂停/退出时保存 `lastPositionMs`，再次打开自动续播；进入播放器前 `openFileDescriptor` 预检源文件可读性，失效时显示纯黑提示卡「重新选择视频文件」并通过 SAF `OpenDocument` 重新绑定原任务 Uri（保留全部字幕与编辑，不新建任务）。
+- **未完成任务边生成边播**：播放器对非 `COMPLETED` 任务提供「暂停播放时暂停字幕生成（节省额度）」开关（默认开启）：暂停/退出播放即调用现有 `cancel + PAUSED` 停止后台 WorkManager 任务并保留检查点，继续播放自动 `resume`。
+- **实时字幕低延迟（v1.4.0）**：
+  - `RealtimeLatencyProfile` 三档：**极速**（尾静音 380ms、最长句 5.5s、临时片 1.2s、预卷 200ms，默认）、**均衡**（500ms/7s/1.5s/240ms）、**省额度**（620ms/9.5s/2.0s/280ms，旧参数）；实时页运行中切换即时生效（`OnlineVadSegmenter.applyProfile`）。
+  - `RealtimePipeline` 改为 ASR 与翻译解耦并行：云端 ASR 并发 2（本地 sherpa 串行 1）、翻译并发 2，翻译不再阻塞下一句 ASR；按 `segmentId` 顺序提交上下文；临时识别结果后台预翻译并按规范化原文缓存（LRU 32），final 原文命中缓存直接复用译文、跳过第二次翻译请求。
+  - 修复 `Vad.reset()` 将 `segmentId` 与 `frameIndex` 归零造成的暂停恢复后 `sequence` 冲突与延迟时钟漂移：新增 `reset(preserveClock=true)`/`resetSegment`，Service 统一使用单调保留；`SpeechChunk.capturedEndElapsedMs` 记录采集时刻，原文/译文延迟分别统计（`latencyMs` 与 `translationLatencyMs`，悬浮窗显示译文延迟）。
+  - `sessionEpoch` + 在途任务追踪：手动暂停/停止/外部自动暂停时递增 epoch、取消全部在途 ASR/翻译请求（HTTP 经 OkHttp 取消）并清空排队 final、重排缓冲与预翻译缓存；本地不可中断的 native decode 完成后因 epoch 过期丢弃不上屏。
+- **外部播放暂停自动停止请求（省额度）**：`ExternalPlaybackMonitor` + 纯 Kotlin `ExternalPauseStateMachine`；`AudioManager.getActivePlaybackConfigurations()` + `AudioPlaybackCallback` 过滤 `USAGE_MEDIA/GAME/UNKNOWN` 检测外部活跃播放器（暂停的播放器不在活跃列表中），结合 PCM 能量静音兜底：无活跃播放器 ≥1.2s 且无响亮声音，或连续静音 ≥1.5s，自动进入 `autoPaused` 并停止所有模型请求；检测到活跃播放器恢复或持续响亮声音 ≥200ms 自动恢复并重置 VAD（时钟/ID 单调）。实时页新增「外部暂停时自动停止请求（省额度）」开关（默认开启）、状态文案与悬浮窗「外部播放已暂停 · 恢复播放后自动继续字幕」；自动暂停时抑制 8.5s DRM 误报警告。麦克风模式仅使用静音触发。
+- **数据库 v1→v2**：`video_tasks` 新增 `subtitleOffsetMs`、`lastPositionMs`（`MIGRATION_1_2` 显式 `ALTER TABLE`，保留全部既有任务/字幕/Provider/Key）；`app/schemas/.../2.json` 已生成。
+- **夸克实时字幕调研（文档）**：本地/网盘视频 AI 字幕为「拿到完整音轨提前分段转写 + 翻译 + 时间轴渲染」（夸克客户端内置 `asr_sense_voice_codec.onnx` = SenseVoice-Small INT8 端侧模型，同源 sherpa-onnx SenseVoiceSmall）；跨 App 内部音频采集只能处理已播放出的声音，行业同传字幕延时约 2–3 秒。Lumina 内置播放器对未完成任务复用 `VideoProcessor` 提前解码音轨生成字幕、暂停即停，实时悬浮窗则采用边说边译并行与暂停止损。
+
+### Changed
+- 版本号 `1.3.0 (5)` → `1.4.0 (6)`；设置关于页更新。
+- 实时 UI：新增延迟档位 chips、外部自动暂停开关、`autoPaused` 状态（「外部已暂停」/「外部播放已暂停 · 已停止请求」）、延迟徽标优先显示译文延迟。
+- 视频任务卡：已完成主点击与主按钮改为播放视频，保留「编辑与导出」；处理中/暂停/排队任务新增「边生成边播」；首页最近任务点击已完成任务进入播放器。
+- 编辑器：顶栏新增「播放视频」「字幕时间轴偏移」入口，预览字幕叠加应用任务偏移。
+- 播放器验证中同步修复：错误提示卡与中央控制按钮重叠；Material3 `Slider` 在宽屏下 thumb 越界，改为自绘细轨道 + 蓝进度 + 白色圆形滑块（支持点击与水平拖动 seek）。
+- APK：`dist/lumina-captions-v1.4.0.apk`，46,521,678 bytes，SHA-256 `0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`，v2 签名通过。
+
+### Verified
+- **离线单测 116/116 通过**（ASCII 副本）：新增 `PlayerCueLookupTest` 6、`ExternalPauseStateMachineTest` 6、`RealtimePipelineTest` 4（并行 ASR/MT 与译文不错贴、预翻译缓存复用 MT 只调用一次、手动暂停取消在途并丢弃旧 epoch、非协作 native decode 结果丢弃）、`VadTest` +2（单调 reset、极速档切句/热更新）、`SubtitleFormatterTest` +2（正负偏移与钳制、默认 0 兼容）。
+- **模拟器 release v1.4.0（AVD `oppo_find_x8_ultra`）**：
+  - 升级迁移：安装 v1.3.0 写入任务/双语字幕 → `install -r` v1.4.0 → `PRAGMA user_version=2`、新列存在、3 条任务与 7 条字幕完整保留；首页与视频页正常展示。
+  - 播放器：导入 `sample-30s.mp4` 走真实 SAF + 演示 ASR/翻译生成任务 3；首页/视频卡进入播放器，真实视频画面流畅、双语字幕叠加、控制栏自动隐藏/避让、切「译文」只显示译文、`+0.5s` 偏移写入数据库并显示 `偏移 +0.5s`、`lastPositionMs` 记忆（835ms → 重开从 00:01 继续）、全屏切横屏沉浸、失效文件任务（ID 2）显示提示卡且「重新选择视频文件」拉起系统 DocumentsUI。
+  - 导出偏移：编辑器导出 SRT 文件核对时间码：原 80–12420ms → 导出 `00:00:00,580 --> 00:00:12,920`，3 条全部精确 +500ms。
+  - 实时 debug：`-no-audio` 模拟器无外部播放器，启动内部采集约 1.5s 后自动进入「外部已暂停」并停止请求；期间广播注入 chunk 被忽略不上屏；关闭自动暂停开关 → 手动暂停/恢复 → 注入 chunk 正常产生「已确认」字幕。
+  - 截图：`screenshots/04b_video_tasks_v140.png`、`21_player_controls_fixed.png`、`22_player_translation_mode.png`、`23_player_fullscreen_landscape.png`、`24_realtime_latency_controls.png`、`25_realtime_running_autopause.png`、`26_autopause_inject_ignored.png`、`27_realtime_after_resume_inject.png`、`28_editor_page.png`、`28_editor_export_dialog_offset.png`、`29_player_source_error.png`。
+
+### Not verified
+- 真机 OPPO Find X8 Ultra / ColorOS 16 实时音频端到端延迟实测、真实视频 App 暂停/恢复的自动暂停联动与自动恢复（模拟器 `-no-audio` 无法产生真实声音与真实播放器状态切换）；极速档实时延迟秒数为设计目标，未做真机测量。
+- 播放器「未完成任务暂停播放即暂停生成」联动的端到端实测（演示任务完成过快）；长视频（30 min+）、4K/HDR、MKV/MOV 容器与后台/锁屏播放真机表现；真机竖屏设备退出全屏恢复方向（AVD 默认面板为横屏）。
+- ASS/VTT/TXT/JSON 导出偏移仅单测覆盖（SRT 已模拟器实测）；实时 GLM/Qwen/MiniMax 等其他服务商 thinking 与延迟；Claude 真实 Key 复测原视频、本地 ASR 真机 RTF/内存/发热、其他服务商有效 Key 仍保留。
+
 ## [1.3.0] — 2026-12-23
 
 ### Added

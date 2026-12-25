@@ -166,6 +166,18 @@ class TaskRepository(
 
     suspend fun cueCount(taskId: Long): Int = cueDao.countByTask(taskId)
 
+    suspend fun updateLastPosition(taskId: Long, positionMs: Long) {
+        taskDao.updateLastPosition(taskId, positionMs.coerceAtLeast(0L), System.currentTimeMillis())
+    }
+
+    suspend fun updateSubtitleOffset(taskId: Long, offsetMs: Long) {
+        taskDao.updateSubtitleOffset(taskId, offsetMs.coerceIn(-60_000L, 60_000L), System.currentTimeMillis())
+    }
+
+    suspend fun updateTaskUri(taskId: Long, uri: String, sizeBytes: Long) {
+        taskDao.updateUri(taskId, uri, sizeBytes.coerceAtLeast(0L), System.currentTimeMillis())
+    }
+
     private fun VideoTaskEntity.toDomain(): VideoTask = VideoTask(
         id = id,
         uri = uri,
@@ -186,6 +198,8 @@ class TaskRepository(
         errorMessage = errorMessage,
         chunkCount = chunkCount,
         completedChunks = parseChunks(completedChunksJson),
+        subtitleOffsetMs = subtitleOffsetMs,
+        lastPositionMs = lastPositionMs,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
@@ -210,6 +224,8 @@ class TaskRepository(
         errorMessage = errorMessage,
         chunkCount = chunkCount,
         completedChunksJson = completedChunks.sorted().joinToString(","),
+        subtitleOffsetMs = subtitleOffsetMs,
+        lastPositionMs = lastPositionMs,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )

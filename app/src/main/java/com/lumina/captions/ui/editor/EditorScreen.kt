@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.Icon
@@ -105,6 +106,7 @@ import kotlinx.coroutines.isActive
 fun EditorScreen(
     viewModel: EditorViewModel,
     onBack: () -> Unit,
+    onOpenPlayer: (Long) -> Unit = {},
 ) {
     val task by viewModel.task.collectAsStateWithLifecycle()
     val cues by viewModel.cues.collectAsStateWithLifecycle()
@@ -119,6 +121,7 @@ fun EditorScreen(
     var searchQuery by remember { mutableStateOf("") }
     var expandedCueId by remember { mutableStateOf<Long?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showOffsetDialog by remember { mutableStateOf(false) }
     var exportFormat by remember { mutableStateOf(ExportFormat.SRT) }
     var exportContent by remember { mutableStateOf(ExportContent.BILINGUAL) }
     var pendingExport by remember { mutableStateOf<Pair<ExportFormat, ExportContent>?>(null) }
@@ -162,7 +165,7 @@ fun EditorScreen(
             delay(120L)
         }
     }
-    val activeCue = cues.firstOrNull { positionMs >= it.startMs && positionMs < it.endMs.coerceAtLeast(it.startMs + 1) }
+    val activeCue = cues.firstOrNull { positionMs >= it.startMs + (task?.subtitleOffsetMs ?: 0L) && positionMs < (it.endMs + (task?.subtitleOffsetMs ?: 0L)).coerceAtLeast(it.startMs + (task?.subtitleOffsetMs ?: 0L) + 1) }
     val filtered = remember(cues, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) cues else cues.filter { it.text.contains(q, ignoreCase = true) || it.translation.contains(q, ignoreCase = true) }
@@ -221,6 +224,19 @@ fun EditorScreen(
             subtitle = task?.displayName ?: "加载中…",
             onBack = onBack,
             actions = {
+                GlassIconButton(
+                    icon = Icons.Rounded.PlayArrow,
+                    contentDescription = "播放视频",
+                    onClick = { task?.let { onOpenPlayer(it.id) } },
+                    enabled = task != null,
+                    tint = colors.primary,
+                )
+                GlassIconButton(
+                    icon = Icons.Rounded.Schedule,
+                    contentDescription = "字幕时间轴偏移",
+                    onClick = { showOffsetDialog = true },
+                    enabled = task != null,
+                )
                 GlassIconButton(
                     icon = Icons.Rounded.FileDownload,
                     contentDescription = "导出字幕",
@@ -476,8 +492,8 @@ fun EditorScreen(
             }
             Spacer(Modifier.height(14.dp))
             val missingTranslation = cues.count { it.translation.isBlank() }
-            val previewCount = SubtitleFormatter.visibleCues(cues, exportContent).size
             val t = task
+            val previewCount = SubtitleFormatter.visibleCues(cues, exportContent, t?.subtitleOffsetMs ?: 0L).size
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -516,6 +532,32 @@ fun EditorScreen(
                     leadingIcon = Icons.Rounded.FileDownload,
                 )
             }
+        }
+    }
+
+    if (showOffsetDialog) {
+        val offsetMs = task?.subtitleOffsetMs ?: 0L
+        GlassDialog(onDismissRequest = { showOffsetDialog = false }) {
+            Text("字幕时间轴偏移", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                PlayerOffsetFormatter.label(offsetMs) + "（正数延后字幕、负数提前字幕，导出文件同样生效）",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(-1000L to "-1 秒", -500L to "-0.5 秒", -100L to "-0.1 秒", 100L to "+0.1 秒", 500L to "+0.5 秒", 1000L to "+1 秒").forEach { (d, label) ->
+                    GlassChip(text = label, selected = false, onClick = { viewModel.updateSubtitleOffset(offsetMs + d) })
+                }
+                GlassChip(text = "归零", selected = offsetMs == 0L, onClick = { viewModel.updateSubtitleOffset(0L) })
+            }
+            Spacer(Modifier.height(18.dp))
+            GlassButton(
+                text = "完成",
+                onClick = { showOffsetDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -739,5 +781,17 @@ private fun CueEditor(
             color = colors.onSurfaceVariant,
             lineHeight = 16.sp,
         )
+    }
+}
+
+
+private object PlayerOffsetFormatter {
+    fun label(offsetMs: Long): String {
+        val absS = java.util.Locale.US.let { String.format(it, "%.1f", kotlin.math.abs(offsetMs) / 1000.0) }.removeSuffix(".0")
+        return when {
+            offsetMs > 0 -> "当前：延后 ${absS} 秒"
+            offsetMs < 0 -> "当前：提前 ${absS} 秒"
+            else -> "当前：未偏移（0 秒）"
+        }
     }
 }

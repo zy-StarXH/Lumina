@@ -1,6 +1,6 @@
 # PROGRESS — Lumina 字幕
 
-> 更新：2026-12-23 · 当前版本：v1.3.0
+> 更新：2026-12-26 · 当前版本：v1.4.0
 
 ## 阶段总览
 
@@ -9,9 +9,9 @@
 | Phase 0 技术调研与可行性验证 | ✅ 完成 | 100% | 环境；ColorOS/Android 16 与 AI API 调研；`docs/on_device_asr.md` 端侧 ASR 调研 |
 | Phase 1 基础工程与 UI | ✅ 完成 | 100% | v1.1.0 极简黑白设计系统、全部页面、分段/下拉/详情卡 AI 服务页 |
 | Phase 2 实时字幕 | 🟡 实现完成，部分验证 | 90% | 真实内部音频采集/授权/前台服务/黑白悬浮窗在模拟器验证；真实音频与真机待验；本地 ASR 未测真实直播连续会话 |
-| Phase 3 视频字幕 | ✅ 实现 + 模拟器验证 | 96% | 30 s MP4 全流程；v1.2.0 WAV 本地 Whisper/SenseVoice 离线识别生成字幕；长视频待验 |
-| Phase 4 完善与优化 | ✅ 完成 | 98% | OpenCode Go、本地 ASR、Claude 截断修复、**v1.3.0 翻译思考关闭与实时先原文后译文**；真机调优待续 |
-| Phase 5 测试与交付 | 🟡 部分完成 | 93% | **96 项离线单测** + OpenCode Go 直连/适配器 live（含 8 句延迟优化）+ DeepSeek live 4；release v1.3.0 APK（46.4 MB，v2 签名）；模拟器 debug+release 本地 ASR 验证；19 张截图；真机/Claude 真实复测待条件 |
+| Phase 3 视频字幕 | ✅ 实现 + 模拟器验证 | 98% | 30 s MP4 全流程；v1.2.0 本地离线识别；**v1.4.0 内置字幕播放器（硬解/双语/倍速/全屏/偏移/续播/失效重绑）**；长视频/真机待验 |
+| Phase 4 完善与优化 | ✅ 完成 | 99% | OpenCode Go、本地 ASR、Claude 截断修复、思考关闭、**v1.4.0 实时低延迟档位/并行流水线/预翻译缓存/外部暂停自动止损**；真机调优待续 |
+| Phase 5 测试与交付 | 🟡 部分完成 | 95% | **116 项离线单测**；release v1.4.0 APK（46.5 MB，v2 签名）；模拟器迁移/播放器/偏移导出/实时自动暂停验证；30 张截图；真机/Claude 真实复测待条件 |
 
 ## Phase 0 — 调研与验证
 - [x] 本机环境、AVD、构建链；`docs/coloros_compatibility.md`、`docs/api_providers.md`、`docs/on_device_asr.md`
@@ -26,12 +26,15 @@
 - [x] AudioPlaybackCapture / MIC 采集、MediaProjection 前后台时序、VAD、RealtimePipeline、静音诊断、黑白悬浮窗
 - [x] 模拟器验证：授权、悬浮窗附着/拖动/暂停/悬浮球、静音诊断
 - [x] v1.3.0 最终原文先发布、译文完成原地更新（`RealtimeStateBusTest` 3 项）
+- [x] v1.4.0 低延迟档位、ASR/MT 并行与预翻译缓存、epoch 取消、VAD 单调时钟（`RealtimePipelineTest` 4、`VadTest` +2）
+- [x] v1.4.0 外部暂停自动检测/恢复（`ExternalPauseStateMachineTest` 6）+ 模拟器 `-no-audio` 真实自动暂停与恢复注入验证
 - [ ] 真机真实音频采集与真实 API/本地模型连续延迟实测
 
 ## Phase 3 — 视频字幕
 - [x] 音频提取、并行 ASR、检查点、上下文翻译、WorkManager 前台队列、重启恢复、编辑/单句重处理/导出
 - [x] v1.1.0 WAV + OpenCode Go 真实翻译；v1.2.0 WAV + 本地 Whisper Tiny / SenseVoiceSmall 离线识别
 - [x] v1.2.0 翻译截断恢复：Anthropic 递归拆分批次 + 单句上限翻倍；VideoProcessor 通用截断二分重试
+- [x] v1.4.0 内置播放器（ExoPlayer 硬解 + 自绘黑白控制栏 + 字幕层 + 全屏横屏 + 进度记忆 + 失效重绑 + 偏移/导出偏移）与 Room v1→v2 迁移；模拟器实测
 - [ ] 30 min 以上长视频、断网恢复、暂停/继续竞态、真实日语视频与 Claude 真实复测
 
 ## Phase 4 — 多 Provider 与本地 ASR
@@ -45,9 +48,9 @@
 - [ ] 真机 RTF/内存/发热、Whisper Base、真实日语/中文语音与连续实时会话
 
 ## Phase 5 — 测试交付
-- [x] 离线 JVM 测试 **96/96** 通过（ASCII 副本）：Vad 9、SubtitleFormatter 10、DeepSeekAsr 10、ProviderParsing 16、TranslationParser 13、ProviderHttp 15、OpenCodeGo 12、AnthropicTruncation 4、LocalAsrCatalog 4、RealtimeStateBus 3
+- [x] 离线 JVM 测试 **116/116** 通过（ASCII 副本）：Vad 11、SubtitleFormatter 12、DeepSeekAsr 10、ProviderParsing 16、TranslationParser 13、ProviderHttp 15、OpenCodeGo 12、AnthropicTruncation 4、LocalAsrCatalog 4、RealtimeStateBus 3、PlayerCueLookup 6、ExternalPauseStateMachine 6、RealtimePipeline 4
 - [x] OpenCode Go live 1/1（v1.1.0）+ DeepSeek live 4/4（v1.0.1，历史）
-- [x] Release APK v1.3.0：46,445,782 bytes，versionCode 5，v2 签名通过，SHA-256 `ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0`；裁剪 AAR arm64+x86_64 + legacy packaging
+- [x] Release APK v1.4.0：46,521,678 bytes，versionCode 6，v2 签名通过，SHA-256 `0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`；旧版 v1.3.0 保留
 - [x] v1.3.0 翻译延迟实测：OpenCode Go 8 句默认 4.83/10.18 s（reasoning 143/242）→ thinking disabled 3.08/4.22 s（0）；fast 1.46–3.96 s；生产适配器 live 2.57–6.86 s，8 条有效 417/160 tokens
 - [x] 模拟器 debug：实际下载/安装 SenseVoiceSmall（163 MB）与 Whisper Tiny（116 MB），均离线识别 12.8 s 英文 WAV；重启保留模型/Provider
 - [x] 模拟器 release：下载/校验/解压 Whisper Tiny → 使用 → WAV 视频任务完成 → 编辑器显示英文字幕（截图 11–14）

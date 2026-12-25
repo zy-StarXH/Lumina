@@ -16,6 +16,8 @@ data class SpeechChunk(
     val pcm: ByteArray,
     val isFinal: Boolean,
     val reason: FinalReason? = null,
+    /** SystemClock.elapsedRealtime() when the capture loop emitted this chunk (monotonic anchor). */
+    val capturedEndElapsedMs: Long = 0L,
 ) {
     val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
 }
@@ -36,11 +38,11 @@ enum class FinalReason { SILENCE, MAX_LENGTH, FLUSH }
 class OnlineVadSegmenter(
     private val sampleRate: Int = 16_000,
     private val frameMs: Int = 20,
-    private val preRollMs: Int = 280,
-    private val endSilenceMs: Int = 620,
+    private var preRollMs: Int = 280,
+    private var endSilenceMs: Int = 620,
     private val minSpeechMs: Int = 220,
-    private val interimIntervalMs: Long = 1_700L,
-    private val maxSegmentMs: Long = 9_500L,
+    private var interimIntervalMs: Long = 1_700L,
+    private var maxSegmentMs: Long = 9_500L,
     private val absoluteThreshold: Float = 0.012f,
     private val noiseMultiplier: Float = 3.2f,
 ) {
@@ -51,8 +53,8 @@ class OnlineVadSegmenter(
 
     private val frameSamples = sampleRate * frameMs / 1000
     private val frameBytes = frameSamples * 2
-    private val preRollFrames = preRollMs / frameMs
-    private val endSilenceFrames = (endSilenceMs + frameMs - 1) / frameMs
+    private var preRollFrames = preRollMs / frameMs
+    private var endSilenceFrames = (endSilenceMs + frameMs - 1) / frameMs
     private val startFramesRequired = 2
 
     private val frameAccumulator = ByteArray(frameBytes)
@@ -210,18 +212,42 @@ class OnlineVadSegmenter(
         return finalizeSegment(FinalReason.FLUSH)
     }
 
-    fun reset() {
+    /**
+     * Drops any in-progress segment without rewinding the clock or segment ids by default.
+     * Previously `reset()` zeroed frameIndex and nextSegmentId, colliding with published sequence
+     * numbers and breaking pause/resume timeline mapping.
+     */
+    fun reset(preserveClock: Boolean = true) {
+        resetSegment(preserveClock = preserveClock)
+        if (!preserveClock) {
+            frameIndex = 0L
+            nextSegmentId = 1L
+        }
+    }
+
+    /** Applies a latency preset to future segments without rewinding the clock or segment ids. */
+    fun applyProfile(profile: com.lumina.captions.domain.model.RealtimeLatencyProfile) {
+        endSilenceMs = profile.endSilenceMs
+        endSilenceFrames = (endSilenceMs + frameMs - 1) / frameMs
+        maxSegmentMs = profile.maxSegmentMs
+        interimIntervalMs = profile.interimIntervalMs
+        preRollMs = profile.preRollMs
+        preRollFrames = preRollMs / frameMs
+    }
+
+    /** Clears only the unfinished segment; [frameIndex] and [nextSegmentId] stay monotonic. */
+    fun resetSegment(preserveClock: Boolean = true) {
         accumulatorSize = 0
         preRoll.clear()
         loudFrameCount = 0
-        frameIndex = 0L
-        nextSegmentId = 1L
+        if (!preserveClock) frameIndex = 0L
         speaking = false
-        segmentStartMs = 0L
-        segmentEndMs = 0L
+        segmentStartMs = frameIndex * frameMs
+        segmentEndMs = frameIndex * frameMs
         quietFrames = 0
         speechFrames = 0
         segmentBuffer.reset()
+        if (!preserveClock) nextSegmentId = 1L
         noiseFloor = 0.004f
         lastAmplitude = 0f
     }

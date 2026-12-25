@@ -37,7 +37,7 @@ class AppContainer(context: Context) {
         appContext,
         AppDatabase::class.java,
         "lumina.db",
-    ).build()
+    ).addMigrations(com.lumina.captions.data.db.MIGRATION_1_2).build()
 
     val settingsRepository = SettingsRepository(appContext, appScope)
     val secretVault = SecretVault(appContext)

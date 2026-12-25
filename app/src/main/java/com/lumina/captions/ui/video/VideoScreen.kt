@@ -91,6 +91,7 @@ import com.lumina.captions.util.formatRelativeTime
 fun VideoScreen(
     viewModel: VideoViewModel,
     onOpenEditor: (Long) -> Unit,
+    onOpenPlayer: (Long) -> Unit,
     onOpenProviders: () -> Unit,
     onOpenPermissions: () -> Unit,
 ) {
@@ -220,6 +221,7 @@ fun VideoScreen(
                     VideoTaskCard(
                         task = task,
                         onOpenEditor = { onOpenEditor(task.id) },
+                        onOpenPlayer = { onOpenPlayer(task.id) },
                         onPause = { viewModel.pauseTask(task) },
                         onResume = { viewModel.resumeTask(task) },
                         onCancel = { viewModel.cancelTask(task) },
@@ -491,6 +493,7 @@ private fun ImportDraftCard(
 private fun VideoTaskCard(
     task: VideoTask,
     onOpenEditor: () -> Unit,
+    onOpenPlayer: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
@@ -506,7 +509,7 @@ private fun VideoTaskCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         glowColor = statusColor,
-        onClick = if (task.status == TaskStatus.COMPLETED) onOpenEditor else null,
+        onClick = if (task.status == TaskStatus.COMPLETED) onOpenPlayer else null,
         contentPadding = PaddingValues(16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -538,7 +541,7 @@ private fun VideoTaskCard(
                             .background(Color.Black.copy(alpha = 0.62f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
                     }
                 }
             }
@@ -612,7 +615,7 @@ private fun VideoTaskCard(
         if (task.status == TaskStatus.COMPLETED) {
             Spacer(Modifier.height(10.dp))
             Text(
-                "点击卡片进入播放器预览、编辑时间轴与导出 SRT/ASS/VTT/TXT/JSON",
+                "点击卡片直接播放已生成字幕的视频，或在下方编辑导出",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
             )
@@ -633,13 +636,16 @@ private fun VideoTaskCard(
         ) {
             when (task.status) {
                 TaskStatus.QUEUED -> {
+                    TaskAction("边生成边播", Icons.Rounded.PlayArrow, GlassButtonStyle.Secondary, onOpenPlayer)
                     TaskAction("取消", Icons.Rounded.Stop, GlassButtonStyle.Danger, onCancel)
                 }
                 TaskStatus.RUNNING -> {
+                    TaskAction("边生成边播", Icons.Rounded.PlayArrow, GlassButtonStyle.Secondary, onOpenPlayer)
                     TaskAction("暂停", Icons.Rounded.Pause, GlassButtonStyle.Secondary, onPause)
                     TaskAction("取消", Icons.Rounded.Stop, GlassButtonStyle.Danger, onCancel)
                 }
                 TaskStatus.PAUSED -> {
+                    TaskAction("边生成边播", Icons.Rounded.PlayArrow, GlassButtonStyle.Secondary, onOpenPlayer)
                     TaskAction("继续", Icons.Rounded.PlayArrow, GlassButtonStyle.Primary, onResume)
                     TaskAction("取消", Icons.Rounded.Stop, GlassButtonStyle.Danger, onCancel)
                 }
@@ -652,7 +658,8 @@ private fun VideoTaskCard(
                     TaskAction("删除", Icons.Rounded.DeleteOutline, GlassButtonStyle.Danger, onDelete)
                 }
                 TaskStatus.COMPLETED -> {
-                    TaskAction("编辑与导出", Icons.Rounded.Edit, GlassButtonStyle.Primary, onOpenEditor)
+                    TaskAction("播放视频", Icons.Rounded.PlayArrow, GlassButtonStyle.Primary, onOpenPlayer)
+                    TaskAction("编辑与导出", Icons.Rounded.Edit, GlassButtonStyle.Secondary, onOpenEditor)
                     TaskAction("删除", Icons.Rounded.DeleteOutline, GlassButtonStyle.Danger, onDelete)
                 }
             }

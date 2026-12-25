@@ -139,11 +139,51 @@ class VadTest {
         val vad = OnlineVadSegmenter(sampleRate = sampleRate)
         feed(vad, concat(tone(500), silence(800)))
         assertTrue(vad.segmentsStarted >= 1)
-        vad.reset()
+        vad.reset(preserveClock = false)
         assertEquals(0L, vad.segmentsStarted)
         assertEquals(false, vad.isSpeaking)
         assertEquals(null, vad.flush())
         val events = feed(vad, concat(tone(500), silence(800)))
         assertTrue(events.any { it.isFinal && it.segmentId == 1L })
+    }
+
+    @Test fun resetPreservesMonotonicClockAndSegmentIds() {
+        val vad = OnlineVadSegmenter(endSilenceMs = 400)
+        val first = feed(vad, tone(600) + silence(500)).filter { it.isFinal }
+        assertEquals(1, first.size)
+        val firstId = first.single().segmentId
+        // Simulate partial speech then pause/reset.
+        feed(vad, tone(300))
+        vad.reset(preserveClock = true)
+        assertEquals(false, vad.isSpeaking)
+        val second = feed(vad, tone(600) + silence(500)).filter { it.isFinal }
+        assertEquals(1, second.size)
+        assertTrue("segmentId must stay monotonic across pause/reset", second.single().segmentId > firstId)
+        assertTrue("timeline ms must not rewind to 0 after reset", second.single().startMs > first.single().startMs)
+    }
+
+    @Test fun fastLatencyProfileUsesShorterSilenceAndMaxLength() {
+        val profile = com.lumina.captions.domain.model.RealtimeLatencyProfile.LOW_LATENCY
+        assertEquals(380, profile.endSilenceMs)
+        assertEquals(5_500L, profile.maxSegmentMs)
+        val vad = OnlineVadSegmenter(
+            endSilenceMs = profile.endSilenceMs,
+            preRollMs = profile.preRollMs,
+            interimIntervalMs = profile.interimIntervalMs,
+            maxSegmentMs = profile.maxSegmentMs,
+        )
+        // 450 ms trailing silence is enough for LOW_LATENCY but not default 620ms.
+        val events = feed(vad, tone(700) + silence(450)).filter { it.isFinal && it.reason == FinalReason.SILENCE }
+        assertEquals(1, events.size)
+
+        // Apply ECONOMY profile at runtime without resetting clock.
+        vad.applyProfile(com.lumina.captions.domain.model.RealtimeLatencyProfile.ECONOMY)
+        val secondStart = vad.applyProfile(com.lumina.captions.domain.model.RealtimeLatencyProfile.ECONOMY).let {
+            feed(vad, silence(60)).firstOrNull()?.startMs ?: 0L
+        }
+        val beforeSecond = feed(vad, tone(700)).lastOrNull()?.endMs ?: 0L
+        val ecoEvents = feed(vad, silence(460)).filter { it.isFinal && it.reason == FinalReason.SILENCE }
+        assertEquals("ECONOMY profile must not finalize on 460 ms silence", 0, ecoEvents.size)
+        assertTrue(beforeSecond >= 0L && secondStart >= 0L)
     }
 }

@@ -111,6 +111,25 @@ enum class PerformanceMode(val labelZh: String) {
     POWER_SAVER("低功耗")
 }
 
+/** VAD segmentation + pacing presets for realtime captions. */
+enum class RealtimeLatencyProfile(
+    val labelZh: String,
+    val endSilenceMs: Int,
+    val maxSegmentMs: Long,
+    val interimIntervalMs: Long,
+    val preRollMs: Int,
+) {
+    LOW_LATENCY("极速", 380, 5_500L, 1_200L, 200),
+    BALANCED("均衡", 500, 7_000L, 1_500L, 240),
+    ECONOMY("省额度", 620, 9_500L, 2_000L, 280),
+    ;
+
+    companion object {
+        fun fromName(raw: String?): RealtimeLatencyProfile =
+            entries.firstOrNull { it.name == raw } ?: LOW_LATENCY
+    }
+}
+
 @Serializable
 data class OverlayConfig(
     val x: Int? = null,
@@ -147,6 +166,8 @@ data class AppSettings(
     val spendLimitEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val keepRealtimeAudio: Boolean = false,
+    val realtimeLatencyProfile: String = "LOW_LATENCY",
+    val autoPauseOnExternalSilence: Boolean = true,
 ) {
     /** Parses "term=translation" or "term：translation" lines into a glossary map. */
     fun parseGlossary(): Map<String, String> = glossaryText.lineSequence()
@@ -264,6 +285,8 @@ data class VideoTask(
     val errorMessage: String? = null,
     val chunkCount: Int = 0,
     val completedChunks: Set<Int> = emptySet(),
+    val subtitleOffsetMs: Long = 0L,
+    val lastPositionMs: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

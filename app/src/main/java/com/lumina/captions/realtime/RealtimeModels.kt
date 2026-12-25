@@ -48,6 +48,8 @@ data class RealtimeUiState(
     val finalizedCount: Int = 0,
     val pendingChunks: Int = 0,
     val paused: Boolean = false,
+    val autoPaused: Boolean = false,
+    val translationLatencyMs: Long? = null,
 ) {
     val isActive: Boolean get() = status == RealtimeStatus.RUNNING || status == RealtimeStatus.PAUSED
     val warning: String? get() = pipelineWarning ?: captureWarning
@@ -68,7 +70,7 @@ object RealtimeStateBus {
 
     fun publishInterim(sequence: Long, segmentId: Long, source: String, translation: String?) {
         update { state ->
-            if (!state.isActive || state.paused) return@update state
+            if (!state.isActive || state.paused || state.autoPaused) return@update state
             val existing = state.current
             val sameSegment = existing != null && existing.sequence == sequence
             val keepTranslation = if (sameSegment && translation == null) existing?.translation.orEmpty() else translation.orEmpty()
@@ -101,9 +103,12 @@ object RealtimeStateBus {
                 isFinal = true,
                 latencyMs = latencyMs,
             )
+            val merged = (state.history.filterNot { it.sequence == item.sequence } + item)
+                .sortedBy { it.sequence }
+                .takeLast(40)
             state.copy(
                 current = item,
-                history = (state.history + item).takeLast(40),
+                history = merged,
                 latencyMs = latencyMs ?: state.latencyMs,
                 finalizedCount = state.finalizedCount + 1,
             )
@@ -115,6 +120,7 @@ object RealtimeStateBus {
         sequence: Long,
         translation: String,
         translationError: String? = null,
+        translationLatencyMs: Long? = null,
     ) {
         update { state ->
             val updatedHistory = state.history.map { item ->
@@ -133,7 +139,11 @@ object RealtimeStateBus {
                     )
                 } else item
             }
-            state.copy(current = current, history = updatedHistory)
+            state.copy(
+                current = current,
+                history = updatedHistory,
+                translationLatencyMs = translationLatencyMs ?: state.translationLatencyMs,
+            )
         }
     }
 
@@ -154,9 +164,12 @@ object RealtimeStateBus {
                 latencyMs = latencyMs,
                 translationError = translationError,
             )
+            val merged = (state.history.filterNot { it.sequence == item.sequence } + item)
+                .sortedBy { it.sequence }
+                .takeLast(40)
             state.copy(
                 current = item,
-                history = (state.history + item).takeLast(40),
+                history = merged,
                 latencyMs = latencyMs ?: state.latencyMs,
                 finalizedCount = state.finalizedCount + 1,
             )

@@ -43,6 +43,7 @@ data class OverlayRenderState(
     val latencyMs: Long? = null,
     val amplitude: Float = 0f,
     val isSpeaking: Boolean = false,
+    val autoPaused: Boolean = false,
 )
 
 interface OverlayViewCallbacks {
@@ -331,6 +332,7 @@ class SubtitleOverlayView(
         val errorText = render.error?.trim().orEmpty()
         return when {
             errorText.isNotEmpty() -> Display("字幕已停止", errorText)
+            render.autoPaused -> Display("外部播放已暂停", "恢复播放后自动继续字幕")
             render.paused -> Display("已暂停", "点击播放按钮继续")
             src.isEmpty() && tr.isEmpty() -> {
                 val primary = when (render.status) {

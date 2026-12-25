@@ -264,3 +264,34 @@ interface TranslationProvider {
 - `OpenAiCompatibleTranslator.ChatOptions` 增加 `disableThinking`；`ProviderConfig.extra["disableThinking"]=="true"` 时在 JSON body 添加 `thinking: {"type":"disabled"}`，且该选项作为首次尝试；HTTP 400 时后续尝试自动去掉 `thinking`（其它 JSON/token/temperature 回退顺序不变）。
 - `OpenCodeGoTranslator.normalize` 对未显式配置的 `deepseek*` 模型默认 `disableThinking=true`，其他模型默认 false；通用 `openai_chat` 如果 baseUrl 指向 `opencode.ai/inference/go` 且模型为 DeepSeek 也默认开启。新增模板「OpenCode Go · DeepSeek 极速」（`deepseek-v4.1-flash-fast` + `disableThinking=true`）。
 - 编辑器增加「关闭思考模式（低延迟）」ToggleRow（OpenCode Go 与 OpenAI 兼容翻译），保存显式值。未对所有第三方网关/模型默认开启，避免不支持 `thinking` 的网关每次产生一次 400 往返。
+
+## 12. v1.4.0 内置播放器与实时低延迟/自动暂停
+
+### 12.1 内置播放器
+- **数据层**：`AppDatabase` version 2，`MIGRATION_1_2` 为 `video_tasks` 增加 `subtitleOffsetMs`（字幕偏移，ms，正数延后）与 `lastPositionMs`（记忆播放进度）；`TaskRepository` 新增 `updateLastPosition`、`updateSubtitleOffset`、`updateTaskUri`；`VideoTask` 领域模型同步字段。
+- **页面与导航**：`ui/player/PlayerScreen.kt`（`PlayerScreen(viewModel, onBack, onOpenEditor)`）、`PlayerViewModel`（任务/字幕/偏移/字号/底色/暂停生成联动/源文件可读性预检与重绑）、`PlayerCueLookup`（有序 cues 二分查找 `[startMs + offsetMs, endMs + offsetMs)`，支持重叠句与乱序兜底）；非 Tab 路由 `player/{taskId}`；入口：首页最近任务（已完成）、视频卡「播放视频/边生成边播」、编辑器顶栏。
+- **播放内核**：Media3 1.8.0 `ExoPlayer` + `PlayerView(useController=false)`（默认 SurfaceView 硬解、隐藏内置字幕视图）；纯黑页面自绘控制栏与字幕层，控制栏显示时字幕底部 padding 自动抬升；进度轮询 180ms（拖动 60ms），仅 `activeCue` 变化时字幕层重组；`Immersive` 管理 `systemBars` 隐藏/恢复、`FLAG_KEEP_SCREEN_ON` 与横竖屏 `requestedOrientation`，`BackHandler` 优先退出全屏。
+- **未完成任务联动**：`PlayerViewModel.syncGenerationWithPlayback(isPlaying)` 在开关开启时暂停/恢复后台 WorkManager 任务（复用 `TaskScheduler.cancel` + `TaskStatus.PAUSED` + `enqueue` 检查点续跑）；`COMPLETED` 任务纯本地显示字幕，零模型调用。
+- **失效重绑**：`openFileDescriptor` 预检；`rebindVideo` 调用 `VideoMetadata.takePersistablePermission` + `read` 后 `updateTaskUri`，保留字幕与任务 ID。
+- **导出偏移**：`SubtitleFormatter.build(..., offsetMs)` 与 `visibleCues(..., offsetMs)` 统一平移所有格式时间戳；平移后 `end <= 0` 的句被过滤，`start` 钳制到 0；`EditorViewModel.writeExport` 传入任务偏移。
+
+### 12.2 实时字幕低延迟流水线
+- **VAD 与档位**：`RealtimeLatencyProfile`（LOW_LATENCY/BALANCED/ECONOMY）映射 `endSilenceMs/maxSegmentMs/interimIntervalMs/preRollMs`；`OnlineVadSegmenter` 参数可热更新（`applyProfile`），`reset(preserveClock=true)` 仅清未完成片段、保持 `frameIndex` 与 `nextSegmentId` 单调；Service 采集循环为每个 chunk 写入 `capturedEndElapsedMs`（`SystemClock.elapsedRealtime()`）。
+- **并行流水线（`RealtimePipeline`）**：
+  - ASR：final chunk 独立协程 + `Semaphore(2)`（`isLocalAsr=true` 时 1）；interim ASR 仍可取消（concurrency 1）；
+  - MT：`Semaphore(2)` 独立于 ASR，`processFinal` 发出原文后调用翻译；第 N 句翻译期间第 N+1 句已可完成 ASR；
+  - 上下文顺序：`contextOrderBuffer` 按 `segmentId` 顺序提交，直到更小 segmentId 不再在途；
+  - 预翻译缓存：interim 原文立即上屏，独立 tracked job 预翻译（并发共享 `mtPermits`、同段 600ms 节流），结果写入按规范化文本索引的 LRU（32 条）；final 原文规范化命中时直接复用译文，跳过 final MT；
+  - 取消语义：`sessionEpoch` 在暂停/停止/自动暂停时递增，`cancelTrackedJobs()` 取消全部在途协程（OkHttp 随协程取消断开）；发布前校验 epoch；重排缓冲/预翻译缓存/队列清空；
+  - 延迟：`publishFinalSource` 用 `clock - anchorMs` 计算原文延迟（`anchorMs = capturedEndElapsedMs`）；`publishFinalTranslation` 写入 `translationLatencyMs` 并更新 `RealtimeUiState.translationLatencyMs` 与 `latencyMs`；`RealtimeStateBus` 历史按 sequence 排序合并去重。
+  - 测试注入：构造器支持 `parentScope`、`clock`、`transcribeFn`、`translateFn`，生产默认委托 `AiGateway`。
+- **外部暂停监测（`ExternalPlaybackMonitor.kt`）**：
+  - `ExternalPauseStateMachine`（纯 Kotlin）：输入 `systemMediaPlaying: Boolean?`、`loudNow`、`enabled`、`manualPaused`；无活跃播放器 1.2s 且无响亮声音、或连续静音 1.5s → 进入 autoPaused；持续响亮 200ms 或活跃播放器恢复 → 退出 autoPaused；禁用/手动暂停时清空计时。
+  - `SystemMediaPlaybackWatcher`：`AudioManager.registerAudioPlaybackCallback` + `getActivePlaybackConfigurations()`（公开 API 26+，AOSP 仅返回 `PLAYER_STATE_STARTED` 活跃播放器；按 `USAGE_MEDIA/GAME/UNKNOWN` 过滤），每 200ms 兜底刷新；不依赖隐藏 API 或反射。
+  - Service 集成：`setExternalAutoPaused(true)` 调 `pipeline.setPaused(true)`、置 `autoPaused=true`、清 `captureWarning`、更新悬浮窗渲染（`OverlayRenderState.autoPaused` 显示「外部播放已暂停 / 恢复播放后自动继续字幕」）；恢复时重置 VAD 并清除 `autoPaused`；自动暂停时抑制 8.5s 静音 DRM 警告。
+  - 麦克风模式：`internalAudioMode=false`，忽略系统播放器信号，仅静音触发。
+
+### 12.3 夸克方案对照与物理边界
+- 本地/网盘视频：播放器可访问完整音轨，可提前解码后续音频做 ASR/翻译并按时间轴显示（夸克内置 SenseVoice-Small INT8 端侧模型；Lumina 内置播放器复用 `VideoProcessor` 提前解码整条音轨，边播边生成、暂停即停）。
+- 跨 App 实时采集：AudioPlaybackCapture 只能得到已渲染 PCM，未来音频尚不存在；Lumina 用更短端点切句 + 并行流水线 + 预翻译复用 + 暂停止损逼近延迟下限。
+

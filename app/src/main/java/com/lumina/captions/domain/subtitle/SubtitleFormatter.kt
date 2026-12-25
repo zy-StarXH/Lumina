@@ -34,22 +34,29 @@ object SubtitleFormatter {
         format: ExportFormat,
         content: ExportContent,
         exportedAt: Long = System.currentTimeMillis(),
+        offsetMs: Long = 0L,
     ): String = when (format) {
-        ExportFormat.SRT -> formatSrt(cues, content)
-        ExportFormat.ASS -> formatAss(cues, content)
-        ExportFormat.VTT -> formatVtt(cues, content)
-        ExportFormat.TXT -> formatTxt(cues, content)
-        ExportFormat.JSON -> formatJson(cues, content, exportedAt)
+        ExportFormat.SRT -> formatSrt(cues, content, offsetMs)
+        ExportFormat.ASS -> formatAss(cues, content, offsetMs)
+        ExportFormat.VTT -> formatVtt(cues, content, offsetMs)
+        ExportFormat.TXT -> formatTxt(cues, content, offsetMs)
+        ExportFormat.JSON -> formatJson(cues, content, exportedAt, offsetMs)
     }
 
-    fun visibleCues(cues: List<SubtitleCue>, content: ExportContent): List<Pair<SubtitleCue, String>> {
-        return cues.sortedWith(compareBy({ it.startMs }, { it.index }))
-            .mapNotNull { cue ->
-                val text = textFor(cue, content) ?: return@mapNotNull null
-                val start = cue.startMs.coerceAtLeast(0L)
-                val end = cue.endMs.coerceAtLeast(start)
-                cue.copy(startMs = start, endMs = end) to text
-            }
+    /** Applies [offsetMs] before clamping; cues whose end lands at or before 0 are dropped. */
+    fun visibleCues(
+        cues: List<SubtitleCue>,
+        content: ExportContent,
+        offsetMs: Long = 0L,
+    ): List<Pair<SubtitleCue, String>> {
+        return cues.mapNotNull { cue ->
+            val rawStart = cue.startMs + offsetMs
+            val rawEnd = cue.endMs + offsetMs
+            if (rawEnd <= 0L) return@mapNotNull null
+            val text = textFor(cue, content) ?: return@mapNotNull null
+            val start = rawStart.coerceIn(0L, rawEnd)
+            cue.copy(startMs = start, endMs = rawEnd) to text
+        }.sortedWith(compareBy({ it.first.startMs }, { it.first.index }))
     }
 
     fun textFor(cue: SubtitleCue, content: ExportContent): String? {
@@ -63,8 +70,8 @@ object SubtitleFormatter {
         return text.ifBlank { null }
     }
 
-    fun formatSrt(cues: List<SubtitleCue>, content: ExportContent): String {
-        val visible = visibleCues(cues, content)
+    fun formatSrt(cues: List<SubtitleCue>, content: ExportContent, offsetMs: Long = 0L): String {
+        val visible = visibleCues(cues, content, offsetMs)
         if (visible.isEmpty()) return ""
         return buildString {
             visible.forEachIndexed { i, (cue, text) ->
@@ -75,8 +82,8 @@ object SubtitleFormatter {
         }.trimEnd() + "\n"
     }
 
-    fun formatVtt(cues: List<SubtitleCue>, content: ExportContent): String {
-        val visible = visibleCues(cues, content)
+    fun formatVtt(cues: List<SubtitleCue>, content: ExportContent, offsetMs: Long = 0L): String {
+        val visible = visibleCues(cues, content, offsetMs)
         return buildString {
             append("WEBVTT\n\n")
             visible.forEachIndexed { i, (cue, text) ->
@@ -87,8 +94,8 @@ object SubtitleFormatter {
         }.trimEnd() + "\n"
     }
 
-    fun formatAss(cues: List<SubtitleCue>, content: ExportContent): String {
-        val visible = visibleCues(cues, content)
+    fun formatAss(cues: List<SubtitleCue>, content: ExportContent, offsetMs: Long = 0L): String {
+        val visible = visibleCues(cues, content, offsetMs)
         return buildString {
             append("[Script Info]\n")
             append("Title: Lumina Captions Export\n")
@@ -117,8 +124,8 @@ object SubtitleFormatter {
         }
     }
 
-    fun formatTxt(cues: List<SubtitleCue>, content: ExportContent): String {
-        val visible = visibleCues(cues, content)
+    fun formatTxt(cues: List<SubtitleCue>, content: ExportContent, offsetMs: Long = 0L): String {
+        val visible = visibleCues(cues, content, offsetMs)
         if (visible.isEmpty()) return ""
         return buildString {
             visible.forEach { (cue, text) ->
@@ -128,8 +135,8 @@ object SubtitleFormatter {
         }
     }
 
-    fun formatJson(cues: List<SubtitleCue>, content: ExportContent, exportedAt: Long = System.currentTimeMillis()): String {
-        val visible = visibleCues(cues, content)
+    fun formatJson(cues: List<SubtitleCue>, content: ExportContent, exportedAt: Long = System.currentTimeMillis(), offsetMs: Long = 0L): String {
+        val visible = visibleCues(cues, content, offsetMs)
         val root = buildJsonObject {
             put("format", "lumina-subtitles")
             put("version", 1)

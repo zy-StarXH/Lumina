@@ -110,6 +110,15 @@ interface VideoTaskDao {
         "UPDATE video_tasks SET status = :status, errorMessage = :error, updatedAt = :now WHERE id = :id"
     )
     suspend fun updateStatus(id: Long, status: String, error: String?, now: Long)
+
+    @Query("UPDATE video_tasks SET lastPositionMs = :positionMs, updatedAt = :now WHERE id = :id")
+    suspend fun updateLastPosition(id: Long, positionMs: Long, now: Long)
+
+    @Query("UPDATE video_tasks SET subtitleOffsetMs = :offsetMs, updatedAt = :now WHERE id = :id")
+    suspend fun updateSubtitleOffset(id: Long, offsetMs: Long, now: Long)
+
+    @Query("UPDATE video_tasks SET uri = :uri, sizeBytes = :sizeBytes, updatedAt = :now WHERE id = :id")
+    suspend fun updateUri(id: Long, uri: String, sizeBytes: Long, now: Long)
 }
 
 @Dao

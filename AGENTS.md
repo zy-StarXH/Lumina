@@ -1,12 +1,12 @@
 # AGENTS.md — Lumina 字幕项目上下文记忆
 
-> 最后更新：2026-12-23 · 版本：v1.3.0 · 维护者：总指挥 Agent（跨会话复用）
+> 最后更新：2026-12-26 · 版本：v1.4.0 · 维护者：总指挥 Agent（跨会话复用）
 
 ## 1. 项目概览
 
 - **项目名**：Lumina 字幕（Lumina Captions）
 - **包名**：`com.lumina.captions`（debug：`com.lumina.captions.debug`）
-- **定位**：本地优先的 Android AI 视频字幕与翻译应用，支持（1）跨 App 实时内部音频字幕悬浮窗，（2）视频文件后台识别/翻译/编辑/导出，（3）**v1.2.0：按需下载的本地离线 ASR 模型（sherpa-onnx）**。
+- **定位**：本地优先的 Android AI 视频字幕与翻译应用，支持（1）跨 App 实时内部音频字幕悬浮窗，（2）视频文件后台识别/翻译/编辑/导出，（3）按需下载的本地离线 ASR 模型（sherpa-onnx），（4）**v1.4.0：内置字幕播放器（硬解观影 + 字幕偏移/进度记忆/失效重绑）与实时低延迟/自动暂停止损**。
 - **目标设备**：OPPO Find X8 Ultra（ColorOS 16 / Android 16 / 骁龙 8 至尊版）；`minSdk 26`、`targetSdk 36`、`compileSdk 36.1`。
 - **架构**：单 `:app` 模块 + 清晰分包（Clean Architecture + MVVM）：
   `ui`（Compose/ViewModel）→ `domain`（模型/格式化）→ `data`（Room/DataStore/Keystore/Repository）→ `provider`（ASR/翻译适配器 + `AiGateway` + 本地模型管理/推理）→ `audio/realtime/video/overlay`（平台能力与流水线）。
@@ -16,7 +16,7 @@
   - JDK 21：`D:\andriod_studio\jbr`
   - Android SDK：`D:\andriod_sdk`（Platform `android-36.1`，Build-Tools 36.1.0/37.0.0，Platform-Tools 37.0.0）
   - 模拟器 AVD：`oppo_find_x8_ultra`（`emulator-5554`，image `android-37.2/google_apis_ps16k/x86_64`，`-no-window -gpu swiftshader_indirect -no-audio -no-snapshot-save`；竖屏 `settings put system user_rotation 1` + `accelerometer_rotation 0`；物理分辨率 1440×3168，uiautomator bounds 为物理坐标，截图显示约缩至 932×2048，需按 bounds 点击）
-- **交付物**：`dist/lumina-captions-v1.3.0.apk`（release，46,445,782 bytes，versionCode 5，debug keystore 签名，v2 签名验证通过，SHA-256 `ec148f04f4ddca3c03397db456ca8843cacab9aa33539eb33adc9a8342d07da0`）；旧版 `v1.2.0`、`v1.1.0`、`v1.0.1` APK 保留。
+- **交付物**：`dist/lumina-captions-v1.4.0.apk`（release，46,521,678 bytes，versionCode 6，debug keystore 签名，v2 签名验证通过，SHA-256 `0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`）；旧版 `v1.3.0`、`v1.2.0`、`v1.1.0`、`v1.0.1` APK 保留。
 - **设计语言（v1.1.0 起）**：极简黑白 Apple 风格；深色纯黑 `#000000` / 浅色纯白 `#FFFFFF`，中性分组灰（`#141416`/`#F5F5F7`、控件 `#1C1C1E`/`#F2F2F7`），单一系统蓝仅用于链接与选中强调，绿/橙/红仅作语义状态；无渐变/光晕/发光/渐变文字。
 
 ## 2. 需求清单（已实现）
@@ -27,6 +27,7 @@
 - [x] `OnlineVadSegmenter`：自适应能量 VAD、预卷、临时片段、静音/最大长度切分、flush
 - [x] `RealtimePipeline`：临时 ASR 可取消、最终队列有序处理、过期结果丢弃、上下文翻译、术语表/自定义提示词、延迟测量、临时 WAV 即用即删
 - [x] v1.3.0：最终原文先发布，翻译完成后原地补译文（`publishFinalSource` / `publishFinalTranslation`，不重复计数/历史）；翻译失败保留原文并附错误
+- [x] **v1.4.0 低延迟与自动暂停**：`RealtimeLatencyProfile` 三档（极速默认/均衡/省额度，运行中热更新）；`RealtimePipeline` ASR(2 并发/本地 1) 与翻译(2 并发) 解耦并行、按 segmentId 顺序提交上下文、临时预翻译缓存（LRU 32）命中跳过 final MT；`SpeechChunk.capturedEndElapsedMs` 原文/译文分别计延迟；`sessionEpoch` 暂停/停止取消全部在途并清空队列；`ExternalPlaybackMonitor`（AudioManager 活跃播放器 + PCM 静音）自动暂停/恢复；VAD `reset(preserveClock=true)` 修复 segmentId/时钟回退；实时页档位 chips 与自动暂停开关。
 - [x] 前台服务 + 常驻通知（暂停/恢复/结束）+ 静音 8.5 s 诊断提示
 - [x] 悬浮窗：极简黑白胶囊、拖动、宽度缩放、字号/不透明度/行数/主题（黑色/白色/透明/深灰）、锁定、点击穿透、悬浮球、暂停/恢复、模式切换、安全区适配
 
@@ -37,6 +38,8 @@
 - [x] 并行 ASR + 幂等分片检查点 + 逐批翻译检查点；单句重新识别/翻译、时间轴/文本编辑、搜索、Media3 预览
 - [x] 导出 SRT/ASS/VTT/TXT/JSON × 原文/译文/双语
 - [x] **v1.2.0**：翻译批次遇截断类错误自动二分重试（Claude / OpenAI 兼容 / Gemini 等）
+- [x] **v1.4.0 内置播放器**：`ui/player/`（`PlayerScreen`/`PlayerViewModel`/`PlayerCueLookup`）+ `util/Immersive`；独立路由 `player/{taskId}`；Media3 ExoPlayer 硬解 + 自绘极简黑白控制栏 + 字幕层（双语/原文/译文、字号四档、三档底色、控制栏避让）；倍速、±10s、双击左右屏、进度拖动、全屏横屏沉浸、记忆续播；未完成任务「边生成边播 + 暂停即暂停生成」；源文件失效预检与 SAF 重绑原任务。
+- [x] **v1.4.0 字幕偏移与导出**：Room v1→v2 新增 `subtitleOffsetMs`/`lastPositionMs`（`MIGRATION_1_2`）；播放器/编辑器偏移弹窗（±0.1/0.5/1s、归零）；`SubtitleFormatter.build(..., offsetMs)` 应用于 SRT/ASS/VTT/TXT/JSON 导出。
 
 ### 多 Provider 与本地 ASR
 - [x] ASR：**`local_sherpa`（v1.2.0，本地离线）**、`openai_asr`、`deepseek_asr`、`deepgram_asr`、`azure_fast_asr`、`google_v1_asr`、`aliyun_qwen_asr`、`mock_asr`
@@ -104,6 +107,8 @@
 16. **实时最终字幕两阶段发布（v1.3.0）**：先 `publishFinalSource` 显示原文（不等待翻译），翻译完成 `publishFinalTranslation` 原地更新 current/history；避免覆盖更新的临时字幕；`finalizedCount` 仅源发布时递增。
 17. **Keystore 直连 AES-GCM**：`v1:iv:ciphertext` 存私有 SharedPreferences；备份排除应用数据。
 18. **明文路径问题**：`android.overridePathCheck=true`；单测在 ASCII 路径副本运行（`D:\lumina_test_copy`）。
+19. **内置播放器方案（v1.4.0）**：Media3 ExoPlayer + `PlayerView(useController=false)` SurfaceView 硬解；纯黑沉浸页面自绘黑白控制栏；字幕由 `PlayerCueLookup` 对有序 cues 二分查找（`[startMs+offsetMs, endMs+offsetMs)`，180ms 轮询），不重新 setMediaItem 以零卡顿切换原文/译文/双语/字号/底色/偏移；`Immersive` 管理 systemBars/KEEP_SCREEN_ON/横屏。
+20. **实时低延迟与自动暂停（v1.4.0）**：两段并行流水线 + 预翻译 LRU 缓存（按规范化原文匹配，命中跳过 final MT）+ `sessionEpoch` 取消语义；外部暂停检测用公开 `AudioManager.getActivePlaybackConfigurations()`（AOSP 只含 PLAYER_STATE_STARTED，不需要隐藏 API）配合 PCM 能量双通道（1.2s 无活跃播放器 / 1.5s 静音进入，200ms 响亮或活跃播放器恢复）。
 
 ## 5. 问题记录
 
@@ -131,7 +136,20 @@
 
 ## 6. 会话快照
 
-### 2026-12-23 · v1.3.0（本轮增量）
+### 2026-12-26 · v1.4.0（本轮增量）
+
+- **完成**：
+  - 内置播放器：`ui/player/`（`PlayerScreen` 940 行、`PlayerViewModel`、`PlayerCueLookup`）、`util/Immersive.kt`；导航 `player/{taskId}`；视频卡「播放视频 / 编辑与导出 / 边生成边播」、首页已完成任务进播放器、编辑器顶栏「播放视频 / 偏移 / 导出」。
+  - Room v1→v2：`MIGRATION_1_2` 新增 `video_tasks.subtitleOffsetMs`、`lastPositionMs`；`TaskRepository.updateLastPosition/updateSubtitleOffset/updateTaskUri`；`SubtitleFormatter` 全格式 `offsetMs`；导出弹窗按任务偏移导出。
+  - 实时低延迟：`RealtimeLatencyProfile`（极速 380ms/5.5s/1.2s/200ms 默认；均衡 500/7/1.5/240；省额度 620/9.5/2.0/280）；`OnlineVadSegmenter.applyProfile/reset(preserveClock)`；`SpeechChunk.capturedEndElapsedMs`；`RealtimePipeline` 并行 ASR/MT + 预翻译缓存 + epoch 取消 + 顺序上下文；`RealtimeModels` `autoPaused`/`translationLatencyMs`；`RealtimeStateBus.publishFinalSource` 按 sequence 排序合并、`publishFinalTranslation` 支持译文延迟。
+  - 外部自动暂停：`realtime/ExternalPlaybackMonitor.kt`（`ExternalPauseStateMachine` 纯 Kotlin + `SystemMediaPlaybackWatcher` + 轮询协调）；Service 集成（`autoPaused` 状态、抑制 8.5s 误报、悬浮窗文案、恢复重置 VAD）；实时页开关与状态。
+  - 版本 `1.4.0 (6)`；About 更新。
+- **验证**：离线单测 **116/116**（新增 PlayerCueLookup 6、ExternalPauseStateMachine 6、RealtimePipeline 4、Vad +2、SubtitleFormatter +2）；release v1.4.0（46,521,678 B，`0c3ae7de…e596`，v2 通过）；模拟器：v1.3.0→v1.4.0 迁移保留 3 任务/7 字幕（`user_version=2`）、真实 SAF 导入 30s MP4 演示任务、播放器播放/双语/译文切换/控制栏/全屏横屏/进度记忆 835ms/失效文件重绑提示卡、偏移 +0.5s 写入并导出 SRT 核对 `00:00:00,580 --> 00:00:12,920`（+500ms 精确）、debug 实时 `-no-audio` 自动进入「外部已暂停」且注入被忽略、关闭开关后手动暂停/恢复注入成功出字幕；截图新增 11 张。
+- **验证中修复**：播放器错误卡与中央按钮重叠；Material3 Slider 宽屏 thumb 越界 → 自绘进度条；EditorScreen 偏移弹窗括号位置与 `t` 声明顺序。
+- **未验证**：真机 ColorOS 实时延迟/真实视频 App 暂停恢复/声音自动恢复；播放器未完成任务暂停联动端到端；长视频/4K/HDR/MKV；ASS/VTT/TXT/JSON 导出偏移（仅单测）；其他服务商与 Claude live 复测仍保留。
+- **下次入口**：真机实测实时延迟与自动暂停；需要时给内置播放器加 SSE 流式翻译或本地预解码 AI 字幕。
+
+### 2026-12-23 · v1.3.0（历史）
 
 - **完成**：
   - 思考模式控制：`OpenAiCompatibleTranslator` `ChatOptions.disableThinking`；`OpenCodeGoTranslator.normalize` 对 DeepSeek 默认关闭；通用 `openai_chat` 指向 OpenCode Go + DeepSeek 同样默认关闭；`ProviderTemplates.KEY_DISABLE_THINKING`、新增「OpenCode Go · DeepSeek 极速」模板（`deepseek-v4.1-flash-fast` + jsonMode + disableThinking）；编辑器新增「关闭思考模式（低延迟）」开关与模型提示。

@@ -125,4 +125,42 @@ class SubtitleFormatterTest {
         assertTrue(SubtitleFormatter.formatVtt(emptyList(), ExportContent.SOURCE).startsWith("WEBVTT"))
         assertEquals(0, (Json.parseToJsonElement(SubtitleFormatter.formatJson(emptyList(), ExportContent.SOURCE, 0L)) as JsonObject)["cues"]!!.jsonArray.size)
     }
+
+    @Test fun positiveOffsetShiftsAllFormatsAndDropsNegativeOverflow() {
+        val small = listOf(
+            SubtitleCue(id = 1, taskId = 1, index = 0, startMs = 200, endMs = 900, text = "早句", translation = "早句译"),
+            SubtitleCue(id = 2, taskId = 1, index = 1, startMs = 2_000, endMs = 3_000, text = "次句", translation = "次句译"),
+        )
+        // +1500 ms: first becomes 1700..2400, second 3500..4500
+        val srt = SubtitleFormatter.build(small, ExportFormat.SRT, ExportContent.BILINGUAL, offsetMs = 1_500L)
+        assertTrue(srt.contains("00:00:01,700 --> 00:00:02,400"))
+        assertTrue(srt.contains("00:00:03,500 --> 00:00:04,500"))
+        val vtt = SubtitleFormatter.build(small, ExportFormat.VTT, ExportContent.TRANSLATION, offsetMs = 1_500L)
+        assertTrue(vtt.contains("00:00:03.500 --> 00:00:04.500"))
+        val ass = SubtitleFormatter.build(small, ExportFormat.ASS, ExportContent.TRANSLATION, offsetMs = 1_500L)
+        assertTrue(ass.contains("0:00:03.50,0:00:04.50"))
+        val json = SubtitleFormatter.build(small, ExportFormat.JSON, ExportContent.TRANSLATION, offsetMs = 1_500L)
+        val arr = Json.parseToJsonElement(json).jsonObject["cues"]!!.jsonArray
+        assertEquals(3500L, arr[1].jsonObject["startMs"]!!.jsonPrimitive.content.toLong())
+        val txt = SubtitleFormatter.build(small, ExportFormat.TXT, ExportContent.SOURCE, offsetMs = 1_500L)
+        assertTrue(txt.contains("[00:00:03]"))
+
+        // -1000 ms: first cue (200..900) ends at -100 -> dropped entirely; second starts at 1000.
+        val shifted = SubtitleFormatter.visibleCues(small, ExportContent.SOURCE, offsetMs = -1_000L)
+        assertEquals(1, shifted.size)
+        assertEquals("次句", shifted.single().second)
+        assertEquals(1_000L, shifted.single().first.startMs)
+
+        // -2100 ms: second (2000..3000) becomes -100..900 -> clamped start to 0.
+        val clamped = SubtitleFormatter.visibleCues(small, ExportContent.SOURCE, offsetMs = -2_100L)
+        assertEquals(1, clamped.size)
+        assertEquals(0L, clamped.single().first.startMs)
+        assertEquals(900L, clamped.single().first.endMs)
+    }
+
+    @Test fun defaultZeroOffsetMatchesLegacyOutput() {
+        val a = SubtitleFormatter.build(cues, ExportFormat.SRT, ExportContent.BILINGUAL, exportedAt = 123L)
+        val b = SubtitleFormatter.build(cues, ExportFormat.SRT, ExportContent.BILINGUAL, exportedAt = 123L, offsetMs = 0L)
+        assertEquals(a, b)
+    }
 }

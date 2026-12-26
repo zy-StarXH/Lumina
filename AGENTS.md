@@ -16,7 +16,7 @@
   - JDK 21：`D:\andriod_studio\jbr`
   - Android SDK：`D:\andriod_sdk`（Platform `android-36.1`，Build-Tools 36.1.0/37.0.0，Platform-Tools 37.0.0）
   - 模拟器 AVD：`oppo_find_x8_ultra`（`emulator-5554`，image `android-37.2/google_apis_ps16k/x86_64`，`-no-window -gpu swiftshader_indirect -no-audio -no-snapshot-save`；竖屏 `settings put system user_rotation 1` + `accelerometer_rotation 0`；物理分辨率 1440×3168，uiautomator bounds 为物理坐标，截图显示约缩至 932×2048，需按 bounds 点击）
-- **交付物**：`dist/lumina-captions-v1.4.0.apk`（release，46,521,678 bytes，versionCode 6，debug keystore 签名，v2 签名验证通过，SHA-256 `0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`）；旧版 `v1.3.0`、`v1.2.0`、`v1.1.0`、`v1.0.1` APK 保留。
+- **交付物**：GitHub Release [v1.4.0](https://github.com/zy-StarXH/Lumina/releases/tag/v1.4.0) 仅附最新 APK `lumina-captions-v1.4.0.apk`（release，46,521,678 bytes，versionCode 6，debug keystore 签名，v2 签名验证通过，SHA-256 `0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`）；本地 `dist/` 保留历史 APK 但不再纳入 Git（`.gitignore` 忽略 `dist/*.apk`）。
 - **设计语言（v1.1.0 起）**：极简黑白 Apple 风格；深色纯黑 `#000000` / 浅色纯白 `#FFFFFF`，中性分组灰（`#141416`/`#F5F5F7`、控件 `#1C1C1E`/`#F2F2F7`），单一系统蓝仅用于链接与选中强调，绿/橙/红仅作语义状态；无渐变/光晕/发光/渐变文字。
 
 ## 2. 需求清单（已实现）
@@ -148,6 +148,7 @@
 - **验证中修复**：播放器错误卡与中央按钮重叠；Material3 Slider 宽屏 thumb 越界 → 自绘进度条；EditorScreen 偏移弹窗括号位置与 `t` 声明顺序。
 - **未验证**：真机 ColorOS 实时延迟/真实视频 App 暂停恢复/声音自动恢复；播放器未完成任务暂停联动端到端；长视频/4K/HDR/MKV；ASS/VTT/TXT/JSON 导出偏移（仅单测）；其他服务商与 Claude live 复测仍保留。
 - **下次入口**：真机实测实时延迟与自动暂停；需要时给内置播放器加 SSE 流式翻译或本地预解码 AI 字幕。
+- **2026-12-26 发布**：推送至 `https://github.com/zy-StarXH/Lumina.git`（main），GitHub Release `v1.4.0` 仅附最新 APK；`.gitignore` 忽略 `dist/*.apk`，仓库不再跟踪历史 APK，README 安装链接指向 Release。
 
 ### 2026-12-23 · v1.3.0（历史）
 

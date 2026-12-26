@@ -9,7 +9,7 @@
 .cxx/
 /app/build/
 *.apk
-!/dist/*.apk
+/dist/*.apk
 *.aab
 *.ap_
 *.dex

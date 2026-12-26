@@ -10,7 +10,7 @@
 - 设计语言：**极简黑白**（参考 Apple 软件设计：深色纯黑 `#000000` / 浅色纯白 `#FFFFFF`、中性分组灰、单一系统蓝作为链接与选中强调，状态语义色仅用于成功/警告/错误；无渐变、无光晕、无发光边框）
 - 默认语言：简体中文（`values/`），预留英文资源（`values-en/`）
 
-> **直接安装**：[`dist/lumina-captions-v1.4.0.apk`](dist/lumina-captions-v1.4.0.apk)（46,521,678 bytes ≈ 46.5 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
+> **直接安装**：[Lumina 字幕 v1.4.0 Release APK](https://github.com/zy-StarXH/Lumina/releases/download/v1.4.0/lumina-captions-v1.4.0.apk)（46,521,678 bytes ≈ 46.5 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
 > SHA-256：`0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`
 >
 > 体积由 ~16 MB 增至 ~46 MB：内置 sherpa-onnx 2.0.4 原生运行库（arm64-v8a + x86_64，压缩打包），ASR 模型不打包在 APK 内，由用户按需下载。
@@ -195,7 +195,7 @@
 
 ## 4. 快速开始
 
-1. 安装 `dist/lumina-captions-v1.3.0.apk`（允许安装未知来源应用）。
+1. 从 [GitHub Releases](https://github.com/zy-StarXH/Lumina/releases/latest) 安装最新 APK（允许安装未知来源应用）。
 2. 首次打开按「权限与后台设置」授权：
    - **录音权限**：内部音频采集（Android 10+ 同样要求）与麦克风备选都需要；
    - **悬浮窗权限**：跨应用悬浮字幕；
@@ -228,7 +228,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 # Release APK（本地交付签名使用 debug keystore；商店发布请替换签名配置）
 ./gradlew :app:assembleRelease
-# 输出：app/build/outputs/apk/release/app-release.apk → dist/lumina-captions-v1.3.0.apk（约 46 MB；含本地 ASR 运行库，模型不打包）
+# 输出：app/build/outputs/apk/release/app-release.apk（约 46 MB；含本地 ASR 运行库，模型不打包）→ 复制到 dist/ 或发布为 GitHub Release
 ```
 
 > **Windows 中文路径说明**：工程目录 `AI字幕` 含非 ASCII 字符。`gradle.properties` 已设置 `android.overridePathCheck=true`，编译/打包 APK 均正常；但 Gradle 的 `testDebugUnitTest` 测试工作进程在含中文的 classpath 下会 `ClassNotFoundException`。单元测试请在 ASCII 路径副本中运行（步骤见 [docs/testing_report.md](docs/testing_report.md)），源码无需修改。

@@ -1,4 +1,4 @@
-# Lumina 字幕（Lumina Captions）v1.4.0
+# Lumina 字幕（Lumina Captions）v1.4.1
 
 一款本地优先的 Android AI 视频字幕与翻译应用：在不下载视频、不上传完整视频的前提下，通过 **系统内部音频采集 + 实时字幕悬浮窗** 或 **视频文件后台流水线**，完成语音识别、上下文翻译、字幕编辑与多格式导出。
 
@@ -10,10 +10,22 @@
 - 设计语言：**极简黑白**（参考 Apple 软件设计：深色纯黑 `#000000` / 浅色纯白 `#FFFFFF`、中性分组灰、单一系统蓝作为链接与选中强调，状态语义色仅用于成功/警告/错误；无渐变、无光晕、无发光边框）
 - 默认语言：简体中文（`values/`），预留英文资源（`values-en/`）
 
-> **直接安装**：[Lumina 字幕 v1.4.0 Release APK](https://github.com/zy-StarXH/Lumina/releases/download/v1.4.0/lumina-captions-v1.4.0.apk)（46,521,678 bytes ≈ 46.5 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
+> **直接安装**：[Lumina 字幕 v1.4.1 Release APK](https://github.com/zy-StarXH/Lumina/releases/download/v1.4.1/lumina-captions-v1.4.1.apk)（46,532,362 bytes ≈ 46.5 MB，release 变体，APK Signature Scheme v2，本地交付使用 debug keystore 签名；商店发布请替换为私有 release keystore）。
 > SHA-256：`0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`
 >
 > 体积由 ~16 MB 增至 ~46 MB：内置 sherpa-onnx 2.0.4 原生运行库（arm64-v8a + x86_64，压缩打包），ASR 模型不打包在 APK 内，由用户按需下载。
+
+---
+
+## 0. v1.4.1 变更亮点（内置播放器交互修复）
+
+- 参照西瓜/抖音、B站、MX Player、VLC 的手势规范重构内置播放器交互：
+  - **长按视频左右两侧临时 2.0x 加速**，中央显示「倍速中 · 松手恢复」提示与震动反馈，松手立即恢复原倍速；
+  - **在视频画面上左右水平拖动快进/快退**，带实时时间预览 HUD；**底部进度条点击和拖动已修好**（原先拖动/点击手势互相竞争导致拖不动）；
+  - **倍速调节**：顶栏和底栏都常驻倍速胶囊按钮，点击弹出 0.5x–3.0x 八档「播放倍速」弹窗；
+  - **字幕不再跳动遮挡画面**：字幕位置固定在画面底部（`bottomPadding=80.dp`），控制栏显示/隐藏时字幕纹丝不动；底栏压缩为两行，字号/底色/画面比例收纳进「字幕与画面」弹窗；
+  - 顺手加入左侧上下滑调亮度、右侧上下滑调音量（带百分比提示）、双击左右 ±10s 提示；修复播放结束出现 `00:32/00:30` 的时间超界与播完重播问题。
+- 单测 **116/116** 通过，模拟器实测长按 2x HUD、视频区拖动 seek、进度条点击/拖动跳转、1.5x 倍速切换与字幕固定位置（详见 [CHANGELOG.md](CHANGELOG.md) `[1.4.1]`）。
 
 ---
 
@@ -73,7 +85,7 @@
 - **并行识别 + 断点续跑**：按服务配置的最大并发识别音频分片；每片字幕提交后再写检查点，重试/恢复幂等。
 - **上下文翻译**：按 16 条一批携带前文语境翻译；已有译文不重复计费。
 - **编辑与预览**：Media3 播放器同步高亮/叠加当前字幕；搜索；展开卡片编辑原文/译文/起止时间；单句**重新翻译**与**重新识别**（从原视频截取该句音频重新 ASR 并自动重译）。
-- **内置播放器（v1.4.0）**：独立 `player/{taskId}` 纯黑观影页（`ui/player/PlayerScreen.kt`、`PlayerViewModel.kt`、`PlayerCueLookup.kt`）：Media3 ExoPlayer SurfaceView 硬解、自绘控制栏与字幕层、倍速/±10s/双击/进度拖动、原文·译文·双语与字号底色切换、全屏横屏沉浸、进度记忆续播；字幕偏移 `subtitleOffsetMs` 实时生效并随导出应用；失效源文件可重绑原任务；未完成任务可边生成边播且暂停即暂停后台生成。
+- **内置播放器（v1.4.0）**：独立 `player/{taskId}` 纯黑观影页（`ui/player/PlayerScreen.kt`、`PlayerViewModel.kt`、`PlayerCueLookup.kt`）：Media3 ExoPlayer SurfaceView 硬解、自绘紧凑控制栏与固定锚点字幕层、**长按两侧临时 2x 加速**、视频区左右拖动 seek + 进度条拖动、倍速弹窗（0.5–3.0x）、左右上下滑亮度/音量、双击 ±10s、原文·译文·双语与字幕样式弹窗、全屏横屏沉浸、进度记忆续播；字幕偏移 `subtitleOffsetMs` 实时生效并随导出应用；失效源文件可重绑原任务；未完成任务可边生成边播且暂停即暂停后台生成。
 - **导出**：SRT / ASS / WebVTT / TXT / JSON × 仅原文 / 仅译文 / 双语，共 15 种组合；通过系统文档选择器保存到用户指定位置。
 
 ### 本地离线语音识别（v1.2.0）

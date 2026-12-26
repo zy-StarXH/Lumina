@@ -75,6 +75,10 @@ class PlayerViewModel(
         _fontScale.value = presets[(idx + 1).coerceAtLeast(0) % presets.size]
     }
 
+    fun setFontScale(scale: Float) {
+        _fontScale.value = scale.coerceIn(0.85f, 1.4f)
+    }
+
     fun fontScaleLabel(): String = when {
         _fontScale.value < 0.9f -> "小"
         _fontScale.value < 1.1f -> "标准"
@@ -84,6 +88,10 @@ class PlayerViewModel(
 
     fun cycleSubtitleBgStyle() {
         _subtitleBgStyle.value = (_subtitleBgStyle.value + 1) % 3
+    }
+
+    fun setSubtitleBgStyle(style: Int) {
+        _subtitleBgStyle.value = style.coerceIn(0, 2)
     }
 
     fun setPauseGenerationWithPlayer(enabled: Boolean) {

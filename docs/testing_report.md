@@ -380,3 +380,25 @@ OPENCODE_API_KEY='<runtime-only>' ./gradlew :app:testDebugUnitTest --tests '*Ope
 - 播放器「未完成任务暂停即暂停后台生成」仅编译与代码路径验证（演示任务完成太快未形成暂停窗口）；30 min+ 长视频、4K/HDR、MKV/MOV、后台/锁屏播放未在真机验证；真机竖屏退出全屏方向恢复（AVD 面板默认横屏）。
 - ASS/VTT/TXT/JSON 导出偏移由单测覆盖（SRT 已在模拟器实测）；实时其它服务商（GLM/Qwen/MiniMax）与 Claude 真实 Key 复测、本地 ASR 真机性能等前版未验证项继续保留。
 
+---
+
+## 13. v1.4.1 播放器交互修复验证（用户反馈 4 项）
+
+### 13.1 根因与修复
+1. **不能长按加速**：手势层只有 `detectTapGestures` → 改为统一 `awaitEachGesture` 手势状态机，420ms 未移动即进入临时 2x（或高于当前倍速）并弹出 HUD，松手恢复。
+2. **拖不动进度**：原进度条同时挂了 `detectHorizontalDragGestures` 与 `detectTapGestures` 两个 `pointerInput` 互相争抢事件；且视频区无水平拖动 seek → 统一为单层 `awaitEachGesture` 按下/移动/松手处理，新增全画面左右拖动 seek（窗口按视频时长映射，30s–300s）。
+3. **倍速难调**：顶栏小下拉难发现 → 改为八档模态弹窗（0.5–3.0x），顶栏与底栏均常驻倍速胶囊，`LaunchedEffect` 同步 `setPlaybackSpeed`。
+4. **字幕点击上移遮挡**：字幕 bottomPadding 在 28dp 与 104/132dp 之间跳动 → 固定为 80.dp；底栏压缩为两行（30dp 进度条 + 34dp 按钮行），样式设置移入「字幕与画面」弹窗。
+- 附带修复：`currentPosition` 播放结束可超过 `durationMs` 导致显示 `00:32/00:30` → 轮询与显示统一钳制；播放结束后点中央播放按钮从头重播。
+
+### 13.2 单测与构建
+- JVM 单测 **116/116** 通过；release v1.4.1（versionCode 7）构建成功；APK 46,532,362 bytes，SHA-256 `3a83ee3d6073e9be12f17bda5220eca97baf45be9c05f5270c5b1ca64e24c37d`，v2 签名通过。
+
+### 13.3 模拟器实测（debug）
+- 长按左侧 1.8s：屏幕弹出「2.0x 倍速中 / 松手恢复 1.0x」HUD（截图 `32_player_longpress_boost_left.png`），松手恢复。
+- 视频区水平拖动：中央出现时间预览 HUD（截图 `34_player_drag_seek_hud.png`）；从开头向右拖动后退出，数据库 `lastPositionMs = 19603`（真实跳转）。
+- 进度条测试：点击进度条 40%（x=588, y=2937）→ `lastPositionMs = 12266`；用 `input motionevent` 从 x=600 拖至 x=1100（约 78%）→ `lastPositionMs = 23769`，精确生效。
+- 倍速弹窗：点击底栏 `1.0x` 胶囊 → 弹出「播放倍速」弹窗（截图 `40_player_speed_dialog.png`）→ 点 `1.5x` → 顶栏与底栏均显示 `1.5x`（截图 `41_player_speed_1_5x.png`）。
+- 字幕位置：对比隐藏控制栏与显示控制栏截图，字幕文字 y 位置完全一致（固定 80dp 锚点，截图 `31_player_v141_controls_subtitle_fixed.png`）。
+- 右侧上下滑：出现「音量 51%」HUD，松手正常消失。
+- 清理：`pm clear` debug/release、删除模拟器测试视频与 `/sdcard/ui.xml`、`adb emu kill`、删除 `D:/lumina_test_copy`。

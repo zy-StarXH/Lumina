@@ -2,6 +2,35 @@
 
 All notable changes to Lumina 字幕 are documented here. Format follows Keep a Changelog; versions use SemVer.
 
+## [1.4.1] — 2026-12-26
+
+### Fixed（针对用户反馈的内置播放器 4 项难用问题）
+- **长按视频两侧临时加速（松手恢复）**：原先手势层仅识别 `detectTapGestures`（单击/双击），不支持长按。现改为自定义 `awaitEachGesture` 统一手势状态机：按住视频任意一侧超过约 420ms 即临时以 `max(2.0, 当前倍速)` 播放，中央显示「2.0x 倍速中 · 松手恢复 1.0x」HUD 并触发触感反馈，松手立即恢复原倍速；长按期间屏幕不误触单击显隐或拖动跳转。
+- **拖动调整播放进度**：
+  - 新增**在视频画面上左右水平拖动**快进/快退（拖动窗口按时长自适应：≤30s 视频全片映射，长视频按 30–300s 窗口比例映射），屏幕中央实时显示目标时间与偏移秒数 HUD，松手后精确 `seekTo` 并同步时间码；
+  - 修复进度条**拖不动**：原实现叠加了两个独立 `pointerInput`（`detectHorizontalDragGestures` + `detectTapGestures`）互相竞争手势事件，现合并为单一 `awaitEachGesture` 处理「按下即定位 + 连续移动 + 松手提交 seek」，热区高度增至 30dp、滑块 16dp。
+- **倍速调节易用性**：
+  - 原先倍速入口仅是顶栏小字下拉，不够直观。现改为**模态「播放倍速」弹窗**（0.5x / 0.75x / 1.0x / 1.25x / 1.5x / 2.0x / 2.5x / 3.0x 八档），弹窗内提示长按 2x 用法；
+  - 顶栏和底栏都常驻显示当前倍速胶囊（如 `1.5x`），点击任意一处即可打开弹窗；当前选择蓝字高亮；倍速通过 `LaunchedEffect(player, effectiveSpeed)` 统一应用到 ExoPlayer（播放器重建也不会丢倍速）。
+- **点击视频字幕上移遮挡画面**：原实现字幕底部 padding 在「控制栏隐藏 28dp / 显示 104–132dp」之间切换，每次点击字幕都会大幅上下跳动。现改为**固定锚点 `bottomPadding = 80.dp`**（配合底部控制栏压缩到两行紧凑布局：30dp 进度条 + 34dp 模式/倍速/样式/全屏行），字幕位置完全不受控制栏显隐影响，也不再被控制栏遮挡；字号/底色/画面比例收纳进独立「字幕与画面」弹窗（底栏 `Tune` 图标），减少底栏占用高度。
+
+### Added（同步调研主流播放器加入的顺手交互）
+- 参照西瓜/抖音（长按 2x）、B站/MX Player/VLC（水平拖动 seek + 两侧上下滑亮度/音量 + 双击 ±10s）：补充**左侧上下滑动调亮度、右侧上下滑动调音量**（带百分比 HUD，退出页面时恢复窗口原亮度），以及双击左/右半屏 ±10s 浮动提示胶囊；播放结束后点播放按钮自动从头重播；进度轮询与显示对 `durationMs` 统一钳制（修复模拟器上播放结束出现 `00:32 / 00:30`）。
+
+### Verified
+- 离线 JVM 单测 **116/116 通过**（无回归）。
+- 模拟器（AVD `oppo_find_x8_ultra` debug 包）实测：
+  - 长按左侧 → 中央弹出「2.0x 倍速中 / 松手恢复 1.0x」HUD，松手恢复 1.0x（截图 `32_player_longpress_boost_left.png`）；
+  - 视频区水平拖动 → 中央时间预览 HUD（截图 `34_player_drag_seek_hud.png`），进度跳转经数据库 `lastPositionMs` 核实（拖动至约 19.6s）；
+  - 进度条点击 40% → `lastPositionMs = 12266ms`；进度条 `motionevent` 拖动至 78% → `lastPositionMs = 23769ms`（精确生效）；
+  - 底栏倍速胶囊 → 「播放倍速」弹窗（截图 `40_player_speed_dialog.png`）→ 选择 `1.5x` → 顶栏/底栏均显示 `1.5x`（截图 `41_player_speed_1_5x.png`）；
+  - 字幕位置：控制栏隐藏与显示两张截图对比字幕 y 坐标完全一致，不再上移（截图 `31_player_v141_controls_subtitle_fixed.png`）；
+  - 右侧上下滑动 → 「音量 51%」HUD 正常。
+- 构建：release v1.4.1（versionCode 7），`dist/lumina-captions-v1.4.1.apk` 46,532,362 bytes，SHA-256 `3a83ee3d6073e9be12f17bda5220eca97baf45be9c05f5270c5b1ca64e24c37d`，v2 签名通过；按项目惯例上传 GitHub Release `v1.4.1`（仅附该 APK）。
+
+### Not verified
+- 真机触控采样率下的长按 2x 灵敏度（模拟器以合成 swipe/motionevent 验证）；左侧亮度滑动在真机上的感知亮度效果（模拟器合成验证音量 HUD，亮度代码路径相同）。
+
 ## [1.4.0] — 2026-12-26
 
 ### Added

@@ -1,6 +1,6 @@
 # AGENTS.md — Lumina 字幕项目上下文记忆
 
-> 最后更新：2026-12-26 · 版本：v1.4.0 · 维护者：总指挥 Agent（跨会话复用）
+> 最后更新：2026-12-26 · 版本：v1.4.1 · 维护者：总指挥 Agent（跨会话复用）
 
 ## 1. 项目概览
 
@@ -16,7 +16,7 @@
   - JDK 21：`D:\andriod_studio\jbr`
   - Android SDK：`D:\andriod_sdk`（Platform `android-36.1`，Build-Tools 36.1.0/37.0.0，Platform-Tools 37.0.0）
   - 模拟器 AVD：`oppo_find_x8_ultra`（`emulator-5554`，image `android-37.2/google_apis_ps16k/x86_64`，`-no-window -gpu swiftshader_indirect -no-audio -no-snapshot-save`；竖屏 `settings put system user_rotation 1` + `accelerometer_rotation 0`；物理分辨率 1440×3168，uiautomator bounds 为物理坐标，截图显示约缩至 932×2048，需按 bounds 点击）
-- **交付物**：GitHub Release [v1.4.0](https://github.com/zy-StarXH/Lumina/releases/tag/v1.4.0) 仅附最新 APK `lumina-captions-v1.4.0.apk`（release，46,521,678 bytes，versionCode 6，debug keystore 签名，v2 签名验证通过，SHA-256 `0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596`）；本地 `dist/` 保留历史 APK 但不再纳入 Git（`.gitignore` 忽略 `dist/*.apk`）。
+- **交付物**：GitHub Release [v1.4.1](https://github.com/zy-StarXH/Lumina/releases/tag/v1.4.1) 仅附最新 APK `lumina-captions-v1.4.1.apk`（release，46,532,362 bytes，versionCode 7，debug keystore 签名，v2 签名验证通过，SHA-256 `3a83ee3d6073e9be12f17bda5220eca97baf45be9c05f5270c5b1ca64e24c37d`）；本地 `dist/` 保留历史 APK 但不再纳入 Git（`.gitignore` 忽略 `dist/*.apk`）。
 - **设计语言（v1.1.0 起）**：极简黑白 Apple 风格；深色纯黑 `#000000` / 浅色纯白 `#FFFFFF`，中性分组灰（`#141416`/`#F5F5F7`、控件 `#1C1C1E`/`#F2F2F7`），单一系统蓝仅用于链接与选中强调，绿/橙/红仅作语义状态；无渐变/光晕/发光/渐变文字。
 
 ## 2. 需求清单（已实现）
@@ -107,7 +107,7 @@
 16. **实时最终字幕两阶段发布（v1.3.0）**：先 `publishFinalSource` 显示原文（不等待翻译），翻译完成 `publishFinalTranslation` 原地更新 current/history；避免覆盖更新的临时字幕；`finalizedCount` 仅源发布时递增。
 17. **Keystore 直连 AES-GCM**：`v1:iv:ciphertext` 存私有 SharedPreferences；备份排除应用数据。
 18. **明文路径问题**：`android.overridePathCheck=true`；单测在 ASCII 路径副本运行（`D:\lumina_test_copy`）。
-19. **内置播放器方案（v1.4.0）**：Media3 ExoPlayer + `PlayerView(useController=false)` SurfaceView 硬解；纯黑沉浸页面自绘黑白控制栏；字幕由 `PlayerCueLookup` 对有序 cues 二分查找（`[startMs+offsetMs, endMs+offsetMs)`，180ms 轮询），不重新 setMediaItem 以零卡顿切换原文/译文/双语/字号/底色/偏移；`Immersive` 管理 systemBars/KEEP_SCREEN_ON/横屏。
+19. **内置播放器方案（v1.4.0，交互重构于 v1.4.1）**：Media3 ExoPlayer + `PlayerView(useController=false)` SurfaceView 硬解；纯黑沉浸页面自绘紧凑黑白控制栏；字幕由 `PlayerCueLookup` 对有序 cues 二分查找，**固定 `bottomPadding = 80.dp` 不随控制栏显隐移动**；字幕层只用单层 `awaitEachGesture` 状态机处理单击显隐/双击 ±10s/水平拖动 scrub/两侧垂直亮度音量/长按 2x（420ms 触发，松手恢复）；进度条同样单层 `awaitEachGesture`（不可叠加多个 pointerInput 会抢手势）；倍速弹窗八档 + 顶/底栏双胶囊；播放进度统一对 `durationMs` 钳制；`Immersive` 管理系统栏与方向，退出页面恢复窗口亮度。
 20. **实时低延迟与自动暂停（v1.4.0）**：两段并行流水线 + 预翻译 LRU 缓存（按规范化原文匹配，命中跳过 final MT）+ `sessionEpoch` 取消语义；外部暂停检测用公开 `AudioManager.getActivePlaybackConfigurations()`（AOSP 只含 PLAYER_STATE_STARTED，不需要隐藏 API）配合 PCM 能量双通道（1.2s 无活跃播放器 / 1.5s 静音进入，200ms 响亮或活跃播放器恢复）。
 
 ## 5. 问题记录
@@ -136,7 +136,13 @@
 
 ## 6. 会话快照
 
-### 2026-12-26 · v1.4.0（本轮增量）
+### 2026-12-26 · v1.4.1（内置播放器交互修复）
+
+- **完成**：长按两侧临时 2x 加速 HUD、视频区水平拖动 seek HUD、进度条点击+拖动修复、倍速模态弹窗（0.5–3x 八档）+ 顶/底栏倍速胶囊、字幕固定 80dp 锚点不再上移、字号/底色/比例独立样式弹窗、左亮度/右音量上下滑与双击 ±10s HUD、播放进度钳制与结束重播。
+- **验证**：单测 116/116；模拟器长按 2x HUD、视频拖动、进度条 40%→12266ms 与拖至 78%→23769ms（`lastPositionMs` 核对）、1.5x 倍速切换、字幕显隐控制栏位置不变、音量 51% HUD 均通过。
+- **交付**：`1.4.1 (7)`，release APK 46,532,362 B，SHA-256 `3a83ee3d6073e9be…4e24c37d`，v2 通过，发布至 GitHub Release `v1.4.1`（仅附该 APK）。
+
+### 2026-12-26 · v1.4.0（历史）
 
 - **完成**：
   - 内置播放器：`ui/player/`（`PlayerScreen` 940 行、`PlayerViewModel`、`PlayerCueLookup`）、`util/Immersive.kt`；导航 `player/{taskId}`；视频卡「播放视频 / 编辑与导出 / 边生成边播」、首页已完成任务进播放器、编辑器顶栏「播放视频 / 偏移 / 导出」。

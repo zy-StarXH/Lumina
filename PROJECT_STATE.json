@@ -1,7 +1,7 @@
 {
   "project": "Lumina 字幕 (Lumina Captions)",
-  "versionName": "1.4.0",
-  "versionCode": 6,
+  "versionName": "1.4.1",
+  "versionCode": 7,
   "updatedAt": "2026-12-26",
   "phase": "Phase 5 partial — v1.4.0 adds built-in subtitle player (Media3 ExoPlayer, monochrome controls, bilingual/original/translation modes, fullscreen landscape, resume position, offset adjust + export offset, source rebind, pause-pauses-generation), realtime latency profiles + parallel ASR/MT + pre-translation cache + epoch cancellation + external playback auto-pause; 116 unit tests; emulator migration/player/export/realtime checks; physical device live latency and real Claude/provider retests remain pending",
   "app": {
@@ -28,9 +28,9 @@
     "realApiKeysAvailable": false
   },
   "deliverables": {
-    "apk": "dist/lumina-captions-v1.4.0.apk",
-    "apkSizeBytes": 46521678,
-    "apkSha256": "0c3ae7deca6ecaf59727fa4bfd0e729cda18f30e0232838ec23fe101630fe596",
+    "apk": "dist/lumina-captions-v1.4.1.apk",
+    "apkSizeBytes": 46532362,
+    "apkSha256": "3a83ee3d6073e9be12f17bda5220eca97baf45be9c05f5270c5b1ca64e24c37d",
     "apkSigning": "APK Signature Scheme v2, debug keystore (local deliverable; replace for store release)",
     "previousApks": [
       "dist/lumina-captions-v1.3.0.apk",
